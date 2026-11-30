@@ -390,6 +390,11 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .panel .bn{font-size:13px;font-weight:700;color:#2a2722;margin:0 0 10px}.panel .bn:empty{display:none}
 .note{color:var(--sub);font-size:13px;margin:10px 16px 0}.note:empty{display:none}
 #bkDot{display:none!important}
+.tg{margin:-2px 0 12px;padding:12px 14px;border:1px dashed var(--line);border-radius:14px}
+.tg b{display:block;font-size:14px;margin-bottom:6px}
+.tg textarea{display:block;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px 10px;font:inherit;font-size:16px;color:var(--ink);resize:vertical}
+.tg .btn{margin-top:8px}.tg[hidden]{display:none}
+.tgst{font-size:13px;color:var(--sub);margin:8px 0 0;display:flex;gap:8px;align-items:center}.tgst:empty{display:none}
 /* カルーセルの下の文字:高さを固定し、長い名前は1行で「…」にする(下の段が動かないように) */
 .fcap{height:74px;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;align-items:center}
 .fcap em,.fcap b,.fcap span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -468,6 +473,11 @@ body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 </main>
 
 <main class="scr" id="sc-set" hidden>
+  <div class="panel paper grain" id="gemBox"><b>写真を選ぶだけで自動入力(AI)</b>
+    <p>Google の Gemini の鍵を一度入れておくと、写真を選ぶだけでライブ名・日付・会場・出演者が自動で入り、そのまま保存されます。鍵はこの端末の中だけに保存されます。</p>
+    <div id="gemOut"><input class="pin" type="password" id="gemKey" placeholder="Gemini の APIキーを貼り付け" autocomplete="off"><div class="row"><button class="pri" type="button" id="gemSave">保存して確かめる</button></div></div>
+    <div id="gemIn" hidden><p class="bn" id="gemWho"></p><div class="row"><button type="button" id="gemDel">鍵を削除</button></div></div>
+    <p class="bn" id="gemNote"></p></div>
   <div class="panel paper grain" id="pubBox"><b>画像つきで公開</b>
     <p>公開すると、フライヤー画像つきのコレクションを、リンクを知っている人がカルーセルや棚で見られます(見るだけで、書き換えはできません)。メモとチケットURLは公開しません。</p>
     <div id="pubOut"><input class="pin" type="email" id="pubEmail" placeholder="メールアドレス" autocomplete="email" inputmode="email"><div class="row"><button class="pri" type="button" id="pubSend">ログイン用メールを送る</button></div></div>
@@ -522,6 +532,7 @@ body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
     <h2 id="formT">カードを追加</h2>
     <label class="pick" for="file"><span class="th" id="th">＋</span><span><b id="pickT">フライヤー画像を選ぶ</b><small>複数まとめて選べます</small></span></label>
     <input type="file" id="file" accept="image/*" multiple hidden>
+    <div class="tg" id="tgBox"><b>または TIGET のURLを貼る</b><textarea id="tgUrl" rows="2" placeholder="https://tiget.net/events/…(複数まとめて貼れます)" inputmode="url"></textarea><button type="button" class="btn" id="tgGo">取り込む</button><p class="tgst" id="tgSt"></p></div>
     <p class="status" id="status"></p>
     <div id="fields">
       <label class="f">ライブ名<input id="fTitle" maxlength="120"></label>
@@ -1357,7 +1368,7 @@ function openForm(i){
   $('file').multiple=!i;
   editId=i?i.id:null;newImg=null;$('file').value='';$('fErr').textContent='';setStatus('');
   $('formT').textContent=i?'カードを編集':'カードを追加';
-  fill(i);$('more').open=!!(i&&(i.url||i.memo));setThumb(i?.img?imgSrc(i):'');
+  $('tgBox').hidden=!!i||galleryMode;$('tgSt').textContent='';fill(i);$('more').open=!!(i&&(i.url||i.memo));setThumb(i?.img?imgSrc(i):'');
   $('fields').hidden=!i;$('fDel').hidden=!i;$('fSave').disabled=!i;$('fSave').textContent='保存';
   $('formM').hidden=false;
 }
@@ -1412,7 +1423,7 @@ async function readFlyer(blob){
 
 $('file').addEventListener('change',async()=>{
   const fs=[...$('file').files];if(!fs.length)return;
-  if(fs.length>1&&!editId){closeForm();openBulk(fs);return}
+  if((fs.length>1||autoOn())&&!editId){closeForm();openBulk(fs);return}
   const f=fs[0];$('fErr').textContent='';
   try{newImg=await shrink(f)}catch{newImg=null;$('fErr').textContent='この画像は読み込めませんでした。JPEGかPNGで試してください。';return}
   newImg.url=URL.createObjectURL(newImg.blob);setThumb(newImg.url);
@@ -1605,7 +1616,7 @@ async function bkAdd(files){
     try{const img=await shrink(f);img.url=URL.createObjectURL(img.blob);const it={k:++bkSeq,img,title:'',date:'',venue:'',cast:'',fav:false,state:sample?'wait':'manual'};bk.push(it);bkRow(it)}
     catch{$('bkErr').textContent='読み込めない画像がありました(JPEGかPNGで試してください)。'}
   }
-  bkCount();bkPump();
+  bkCount();bkPump();autoSaveBulk();
 }
 let bkWorkers=0;
 function bkPump(){while(bkWorkers<2&&sample&&bk.some(x=>x.state==='wait'))bkWork()}
@@ -1623,7 +1634,7 @@ async function bkWork(){
     else if(e?.code==='rate_limited'){bk.forEach(x=>{if(x.state==='wait'){x.state='manual';bkPaint(x)}});it.state='manual';$('bkErr').textContent='読み取りの回数が上限に達しました。残りは手で入力するか、少し待ってから追加し直してください。'}
     else it.state='fail';
   }
-  bkWorkers--;if(it.el.isConnected)bkPaint(it);bkCount();bkPump();
+  bkWorkers--;if(it.el.isConnected)bkPaint(it);bkCount();bkPump();autoSaveBulk();
 }
 function openBulk(files){bk=[];bkBusy=false;$('bkList').innerHTML='';$('bkErr').textContent='';$('bulkM').hidden=false;bkAdd(files)}
 function closeBulk(){bk.forEach(x=>x.ctl?.abort());bk=[];$('bulkM').hidden=true}
@@ -1830,6 +1841,105 @@ $('pubOutBtn').onclick = () => { PUB.save(null); paintPub('ログアウトしま
 paintPub();
 try { $('pubName').value = localStorage.getItem('fb-name') || ''; } catch {}
 $('pubName').addEventListener('change', () => { try { localStorage.setItem('fb-name', $('pubName').value.trim()); } catch {} });
+
+/* ===== 写真を選ぶだけ:AI(Gemini)でライブ名・日付・会場・出演者を読み取る =====
+   ・鍵(APIキー)はこの端末のブラウザの中だけに保存する。リポジトリ・サイト・公開ギャラリーには入れない
+   ・読み取った結果はそのまま保存してもぎりへ(違っていたら、あとで編集) */
+const GEM = {
+  key(){ try { return localStorage.getItem('fb-gem') || ''; } catch { return ''; } },
+  setKey(k){ try { k ? localStorage.setItem('fb-gem', k) : localStorage.removeItem('fb-gem'); localStorage.removeItem('fb-gem-model'); } catch {} },
+  /* 使えるモデルを一覧から選ぶ(名前が変わっても動くように)。画像に強い flash 系を優先し、無ければ lite */
+  async model(force){
+    if (!force){ try { const m = localStorage.getItem('fb-gem-model'); if (m) return m; } catch {} }
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(GEM.key()));
+    if (!r.ok) throw {code: r.status === 400 || r.status === 403 ? 'bad_key' : 'net', status: r.status};
+    const list = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
+    const ok = n => /flash/.test(n) && !/(image|tts|live|audio|embed|thinking|exp|preview|8b)/.test(n);
+    const ver = n => +((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+    const pick = list.filter(n => ok(n) && !/lite/.test(n)).sort((a, b) => ver(b) - ver(a))[0] || list.filter(ok).sort((a, b) => ver(b) - ver(a))[0];
+    if (!pick) throw {code: 'no_model'};
+    try { localStorage.setItem('fb-gem-model', pick); } catch {}
+    return pick;
+  },
+  async json(prompt, {images = [], signal} = {}){
+    const parts = [{text: prompt}];
+    for (const b of images) parts.push({inline_data: {mime_type: b.type || 'image/jpeg', data: (await b64(b)).split(',')[1]}});
+    const body = JSON.stringify({contents: [{role: 'user', parts}], generationConfig: {responseMimeType: 'application/json', temperature: 0}});
+    for (let attempt = 0; attempt < 2; attempt++){
+      const m = await GEM.model(attempt > 0);
+      let r;
+      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(GEM.key())}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body, signal}); }
+      catch (e) { if (e?.name === 'AbortError') throw {code: 'cancelled'}; throw {code: 'net'}; }
+      if (r.status === 404 && attempt === 0) continue; /* モデル名が変わった → 選び直し */
+      if (r.status === 429) throw {code: 'rate_limited'};
+      if (r.status === 400 || r.status === 403){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: /API key|permission|PERMISSION/i.test(msg) ? 'bad_key' : 'failed', msg}; }
+      if (!r.ok) throw {code: 'failed', status: r.status};
+      const j = await r.json(), t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+      try { return JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); } catch { throw {code: 'failed'}; }
+    }
+    throw {code: 'failed'};
+  }
+};
+const autoOn = () => !!GEM.key() && !galleryMode;
+function syncSample(){ sample = GEM.key() ? GEM : null; }
+syncSample();
+/* 読み取りが全部終わったら、自動で保存してもぎりへ */
+let autoFailed = 0;
+function autoSaveBulk(){
+  if (!autoOn() || bkBusy || !bk.length || $('bulkM').hidden) return;
+  if (bk.some(x => x.state === 'wait' || x.state === 'read')) return;
+  autoFailed = bk.filter(x => x.state !== 'done').length;
+  setTimeout(() => { if (!bkBusy && bk.length){ $('bkSave').click(); if (autoFailed) setTimeout(() => toast(`${autoFailed}枚は読み取れませんでした。あとで編集してください`), 1200); } }, 350);
+}
+/* 設定:AIの鍵 */
+function paintGem(msg){
+  const k = GEM.key();
+  $('gemOut').hidden = !!k; $('gemIn').hidden = !k;
+  if (k){ let m = ''; try { m = localStorage.getItem('fb-gem-model') || ''; } catch {} $('gemWho').textContent = `設定済み(…${k.slice(-4)})${m ? ' ・ ' + m : ''}`; }
+  if (msg !== undefined) $('gemNote').textContent = msg;
+}
+$('gemSave').onclick = async () => {
+  const k = $('gemKey').value.trim(); if (!/^[\w-]{20,}$/.test(k)){ paintGem('鍵の形が正しくないようです。コピーし直して貼り付けてください。'); return; }
+  $('gemSave').disabled = true; paintGem('確認しています…'); GEM.setKey(k);
+  try { const m = await GEM.model(true); syncSample(); $('gemKey').value = ''; paintGem(`使えるようになりました(${m})。「＋ 追加」で写真を選ぶだけで、ライブ名などが自動で入ります。`); }
+  catch (e) { GEM.setKey(''); syncSample(); paintGem(e?.code === 'bad_key' ? 'この鍵は使えませんでした。もう一度コピーして貼り付けてください。' : e?.code === 'no_model' ? '画像を読めるモデルが見つかりませんでした。' : '確認できませんでした(通信できませんでした)。'); }
+  $('gemSave').disabled = false; paintGem();
+};
+$('gemDel').onclick = () => { GEM.setKey(''); syncSample(); paintGem('鍵を削除しました。この端末から消えています。'); };
+paintGem();
+
+/* ===== TIGET のURLを貼るだけ ===== */
+const TG = /https:\/\/tiget\.net\/events\/\d{1,9}/g;
+async function tigetFetch(u){
+  const r = await fetch(`${SB.url}/functions/v1/tiget?url=${encodeURIComponent(u)}`, {headers: {apikey: SB.key}});
+  if (r.status === 404 && !(r.headers.get('content-type') || '').includes('json')) throw {msg: '取り込み用の設定(Supabase)がまだのようです。'};
+  if (!r.ok) throw {msg: r.status === 404 ? 'そのライブのページが見つかりませんでした。' : '読み込めませんでした。'};
+  return r.json();
+}
+$('tgGo').onclick = async () => {
+  const urls = [...new Set(($('tgUrl').value.match(TG) || []))].slice(0, 20);
+  if (!urls.length){ $('tgSt').textContent = 'TIGETのライブページのURL(https://tiget.net/events/…)を貼ってください。'; return; }
+  if (!db){ $('tgSt').textContent = '保存先に接続できていません。'; return; }
+  $('tgGo').disabled = true; const saved = [], base = Date.now(); let fails = 0;
+  for (const [k, u] of urls.entries()){
+    $('tgSt').innerHTML = `TIGETから読み込み中 ${k + 1} / ${urls.length}<span class="scan"></span>`;
+    try {
+      const t = await tigetFetch(u);
+      let img = null; if (t.image){ try { img = await shrink(await (await fetch(t.image)).blob()); } catch {} }
+      const body = {id: uid(), title: String(t.name || '').slice(0, 120), date: /^\d{4}-\d{2}-\d{2}/.test(t.startDate || '') ? t.startDate.slice(0, 10) : '', venue: String(t.venue || '').slice(0, 80),
+        cast: Array.isArray(t.performers) ? t.performers.map(String).filter(Boolean).slice(0, 60) : [], url: u, memo: String(t.description || '').slice(0, 3000), fav: false,
+        img: img ? '1' : '', w: img?.w || 0, h: img?.h || 0, created: base + k};
+      /* 画像があって AI が使えるなら、出演者など足りない所を画像から補う */
+      if (img && sample){ try { const r = clean(await sample.json(PROMPT(), {images: [img.blob]})); if (!body.cast.length) body.cast = r.cast; for (const f of ['title', 'date', 'venue']) if (!body[f]) body[f] = r[f]; } catch {} }
+      await IDB.put({...body, blob: img?.blob || null}); saved.push({body});
+    } catch (e) { fails++; $('tgSt').textContent = e?.msg || '読み込めませんでした。'; }
+  }
+  $('tgGo').disabled = false;
+  if (!saved.length) return;
+  $('tgUrl').value = ''; $('tgSt').textContent = ''; await load(); closeForm();
+  if (fails) toast(`${fails}件は読み込めませんでした`);
+  revealMany(saved);
+};
 
 (async()=>{
   const pq=new URLSearchParams(location.search).get('p');
