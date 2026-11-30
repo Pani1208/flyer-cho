@@ -859,6 +859,13 @@ function go(s, push = true){
 function route(){ go(location.hash.slice(1) || 'home', false); }
 addEventListener('hashchange', route);
 document.querySelector('.tabbar').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b) go(b.dataset.s); });
+/* スクロールを指で止めるタップは「止めるだけ」。そのタップでカードやボタンを選ばない
+   (スクロール中、または止まって 0.15秒以内に触れたタップは、選択として扱わない) */
+let lastScroll = 0, touchWhileScroll = false;
+addEventListener('scroll', () => { lastScroll = performance.now(); }, {passive: true}); /* 画面全体のスクロールだけ(フォームの中などは対象外) */
+document.addEventListener('pointerdown', e => { touchWhileScroll = !e.target.closest('.modal,.pt-modal') && performance.now() - lastScroll < 150; }, {capture: true, passive: true});
+const stopTap = () => touchWhileScroll;
+document.addEventListener('click', e => { if (touchWhileScroll && !e.target.closest('.tabbar,input,select,textarea,label')){ e.stopPropagation(); e.preventDefault(); touchWhileScroll = false; } }, true);
 /* ボタンの音は「押し切った(タップが確定した)とき」だけ鳴らす。指を置いてスクロールしたときは鳴らない */
 document.addEventListener('click', e => {
   const t = e.target.closest('.tabbar button[data-s]'); if (t){ Proto.unlock(); Proto.snd('tab', {n: SCREENS.indexOf(t.dataset.s)}); Proto.haptic(4); return; }
@@ -967,7 +974,7 @@ arc.addEventListener('pointermove', e => { if (!ad || e.pointerId !== ad.id) ret
   const now = performance.now(); ad.hist.push([now, arcPos]); while (ad.hist.length > 2 && now - ad.hist[0][0] > 80) ad.hist.shift();
   arcDraw(); });
 const arcUp = e => { if (!ad) return; const was = ad; ad = null;
-  if (!was.cap){ const el = e.target.closest('.ac'); if (!el) return; const k = +el.dataset.k;
+  if (!was.cap){ if (stopTap()) return arcGlide(Math.round(arcPos)); const el = e.target.closest('.ac'); if (!el) return; const k = +el.dataset.k;
     if (k === Math.round(arcPos)){ const l = [...arcList].reverse(); view(l, l.indexOf(arcList[mod(k, arcList.length)])); } else arcGlide(k); return; }
   /* 直近80msの平均速度(枚/秒) */
   const h = was.hist, [t0, p0] = h[0], [t1, p1] = h[h.length - 1], v = (t1 - t0) > 5 ? (p1 - p0) / ((t1 - t0) / 1000) : 0;
@@ -1026,7 +1033,7 @@ function shelfInit(sh){
     const dx = e.clientX - d.last; let np = pos - dx / dist(Math.floor(pos)); if (!loop && (np < 0 || np > n - 1)) np = pos - dx / dist(Math.floor(pos)) * .35;
     pos = np; d.last = e.clientX; const now = performance.now(); d.hist.push([now, pos]); while (d.hist.length > 2 && now - d.hist[0][0] > 80) d.hist.shift(); draw(); });
   sh.addEventListener('pointerup', e => { const D = d; if (!D) return; d = null;
-    if (!D.cap){ const it = e.target.closest('.item'); if (!it) return go(Math.round(pos)); const k = +it.dataset.k;
+    if (!D.cap){ if (stopTap()) return go(Math.round(pos)); const it = e.target.closest('.item'); if (!it) return go(Math.round(pos)); const k = +it.dataset.k;
       if (k === Math.round(pos)) view(albumList, cs[mod(k, n)]); else go(k); return; }
     const h = D.hist, [t0, p0] = h[0], [t1, p1] = h[h.length - 1], v = (t1 - t0) > 5 ? Math.max(-30, Math.min(30, (p1 - p0) / ((t1 - t0) / 1000))) : 0;
     go(Math.round(pos + v * .42), v); });
