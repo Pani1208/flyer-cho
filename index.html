@@ -390,6 +390,9 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .panel .bn{font-size:13px;font-weight:700;color:#2a2722;margin:0 0 10px}.panel .bn:empty{display:none}
 .note{color:var(--sub);font-size:13px;margin:10px 16px 0}.note:empty{display:none}
 #bkDot{display:none!important}
+/* カルーセルの下の文字:高さを固定し、長い名前は1行で「…」にする(下の段が動かないように) */
+.fcap{height:74px;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;align-items:center}
+.fcap em,.fcap b,.fcap span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tabbar button{position:relative}
 .noimg{position:absolute;inset:0;display:grid;place-content:center;gap:4px;text-align:center;padding:10%;color:hsl(var(--h) 35% 40%);font-size:calc(var(--w,160px)*.04);background:repeating-linear-gradient(-45deg,hsl(var(--h) 45% 90%) 0 8px,hsl(var(--h) 45% 86%) 8px 16px)}
 .noimg b{font:900 calc(var(--w,160px)*.075)/1.2 "Zen Kaku Gothic New";color:hsl(var(--h) 45% 30%)}
