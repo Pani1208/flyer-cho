@@ -389,7 +389,7 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .panel .bstat{font-size:13px;margin:0 0 6px;font-weight:700;color:#2a2722}.panel .bstat.warn{color:#d2343f}.panel .bstat:empty{display:none}
 .panel .bn{font-size:13px;font-weight:700;color:#2a2722;margin:0 0 10px}.panel .bn:empty{display:none}
 .note{color:var(--sub);font-size:13px;margin:10px 16px 0}.note:empty{display:none}
-.tabbar .dot{position:absolute;top:6px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--deep)}
+#bkDot{display:none!important}
 .tabbar button{position:relative}
 .noimg{position:absolute;inset:0;display:grid;place-content:center;gap:4px;text-align:center;padding:10%;color:hsl(var(--h) 35% 40%);font-size:calc(var(--w,160px)*.04);background:repeating-linear-gradient(-45deg,hsl(var(--h) 45% 90%) 0 8px,hsl(var(--h) 45% 86%) 8px 16px)}
 .noimg b{font:900 calc(var(--w,160px)*.075)/1.2 "Zen Kaku Gothic New";color:hsl(var(--h) 45% 30%)}
@@ -492,7 +492,7 @@ body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
   <button type="button" data-s="album"><svg viewBox="0 0 24 24"><path d="M3 20h18M3 12h18"/><rect x="5" y="4" width="4" height="8" rx="1"/><rect x="11" y="6" width="5" height="6" rx="1"/><rect x="6" y="14" width="5" height="6" rx="1"/><rect x="14" y="15" width="4" height="5" rx="1"/></svg>棚</button>
   <button type="button" class="tadd" id="addBtn" aria-label="カードを追加"><span><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>追加</button>
   <button type="button" data-s="zukan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/></svg>図鑑</button>
-  <button type="button" data-s="set"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>設定<i class="dot" id="bkDot" hidden></i></button>
+  <button type="button" data-s="set"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>設定<i id="bkDot" hidden></i></button>
 </nav>
 
 <div class="pt-modal vw" id="vw" hidden>
