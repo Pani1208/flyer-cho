@@ -390,6 +390,8 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .panel .bn{font-size:13px;font-weight:700;color:#2a2722;margin:0 0 10px}.panel .bn:empty{display:none}
 .note{color:var(--sub);font-size:13px;margin:10px 16px 0}.note:empty{display:none}
 #bkDot{display:none!important}
+#toast.toast{white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.5;border-radius:16px}
+#aiRead{margin:0 0 12px}#aiRead[hidden]{display:none}
 .tg{margin:-2px 0 12px;padding:12px 14px;border:1px dashed var(--line);border-radius:14px}
 .tg b{display:block;font-size:14px;margin-bottom:6px}
 .tg textarea{display:block;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px 10px;font:inherit;font-size:16px;color:var(--ink);resize:vertical}
@@ -534,6 +536,7 @@ body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
     <input type="file" id="file" accept="image/*" multiple hidden>
     <div class="tg" id="tgBox"><b>または TIGET のURLを貼る</b><textarea id="tgUrl" rows="2" placeholder="https://tiget.net/events/…(複数まとめて貼れます)" inputmode="url"></textarea><button type="button" class="btn" id="tgGo">取り込む</button><p class="tgst" id="tgSt"></p></div>
     <p class="status" id="status"></p>
+    <button type="button" class="btn" id="aiRead" hidden>AIで読み取る</button>
     <div id="fields">
       <label class="f">ライブ名<input id="fTitle" maxlength="120"></label>
       <label class="f">出演者(「、」区切り)<input id="fCast" maxlength="800"></label>
@@ -1368,7 +1371,7 @@ function openForm(i){
   $('file').multiple=!i;
   editId=i?i.id:null;newImg=null;$('file').value='';$('fErr').textContent='';setStatus('');
   $('formT').textContent=i?'カードを編集':'カードを追加';
-  $('tgBox').hidden=!!i||galleryMode;$('tgSt').textContent='';fill(i);$('more').open=!!(i&&(i.url||i.memo));setThumb(i?.img?imgSrc(i):'');
+  $('tgBox').hidden=!!i||galleryMode;$('aiRead').hidden=!(i&&i.img&&sample);$('tgSt').textContent='';fill(i);$('more').open=!!(i&&(i.url||i.memo));setThumb(i?.img?imgSrc(i):'');
   $('fields').hidden=!i;$('fDel').hidden=!i;$('fSave').disabled=!i;$('fSave').textContent='保存';
   $('formM').hidden=false;
 }
@@ -1842,7 +1845,7 @@ paintPub();
 try { $('pubName').value = localStorage.getItem('fb-name') || ''; } catch {}
 $('pubName').addEventListener('change', () => { try { localStorage.setItem('fb-name', $('pubName').value.trim()); } catch {} });
 
-const APPV = '11/30-d';
+const APPV = '11/30-e';
 /* ===== 写真を選ぶだけ:AI(Gemini)でライブ名・日付・会場・出演者を読み取る =====
    ・鍵は URL ではなく x-goog-api-key ヘッダーで送る(新しい「AQ.」で始まる鍵はこの方法が必要)
    ・鍵(APIキー)はこの端末のブラウザの中だけに保存する。リポジトリ・サイト・公開ギャラリーには入れない
@@ -1850,38 +1853,47 @@ const APPV = '11/30-d';
 const GEM = {
   key(){ try { return localStorage.getItem('fb-gem') || ''; } catch { return ''; } },
   setKey(k){ try { k ? localStorage.setItem('fb-gem', k) : localStorage.removeItem('fb-gem'); localStorage.removeItem('fb-gem-model'); } catch {} },
-  /* 使えるモデルを一覧から選ぶ(名前が変わっても動くように)。画像に強い flash 系を優先し、無ければ lite */
-  async model(force){
-    if (!force){ try { const m = localStorage.getItem('fb-gem-model'); if (m) return m; } catch {} }
+  /* 使えるモデルの候補を一覧から作る(名前が変わっても動くように)。画像に強い flash 系を新しい順、次に lite */
+  async models(force){
+    if (!force){ try { const m = JSON.parse(localStorage.getItem('fb-gem-models') || 'null'); if (m?.length) return m; } catch {} }
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: {'x-goog-api-key': GEM.key()}});
     if (!r.ok) throw {code: [400, 401, 403].includes(r.status) ? 'bad_key' : 'net', status: r.status};
     const list = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
-    const ok = n => /flash/.test(n) && !/(image|tts|live|audio|embed|thinking|exp|preview|8b)/.test(n);
+    const ok = n => /^gemini/.test(n) && /flash/.test(n) && !/(image|tts|live|audio|embed|thinking|exp|8b|computer|robot)/.test(n);
     const ver = n => +((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
-    const pick = list.filter(n => ok(n) && !/lite/.test(n)).sort((a, b) => ver(b) - ver(a))[0] || list.filter(ok).sort((a, b) => ver(b) - ver(a))[0];
-    if (!pick) throw {code: 'no_model'};
-    try { localStorage.setItem('fb-gem-model', pick); } catch {}
-    return pick;
+    const rank = n => (/preview/.test(n) ? 1 : 0) + (/lite/.test(n) ? 2 : 0); /* 正式版 → プレビュー → lite */
+    const c = list.filter(ok).sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a)).slice(0, 6);
+    if (!c.length) throw {code: 'no_model'};
+    try { localStorage.setItem('fb-gem-models', JSON.stringify(c)); localStorage.setItem('fb-gem-model', c[0]); } catch {}
+    return c;
   },
+  async model(force){ return (await GEM.models(force))[0]; },
   last: '', lastMsg: '',
   async json(prompt, {images = [], signal} = {}){ try { return await GEM._json(prompt, {images, signal}); } catch (e) { GEM.last = e?.code || 'failed'; GEM.lastMsg = [e?.status, e?.msg].filter(Boolean).join(' ').slice(0, 140); throw e; } },
   async _json(prompt, {images = [], signal} = {}){
     const parts = [{text: prompt}];
     for (const b of images) parts.push({inline_data: {mime_type: b.type || 'image/jpeg', data: (await b64(b)).split(',')[1]}});
     const body = JSON.stringify({contents: [{role: 'user', parts}], generationConfig: {responseMimeType: 'application/json', temperature: 0}});
-    for (let attempt = 0; attempt < 2; attempt++){
-      const m = await GEM.model(attempt > 0);
+    let cands = await GEM.models(), last = {code: 'failed'}, refreshed = false;
+    /* 混雑(503)・回数上限(429)・モデル廃止(404)なら、少し待って次のモデルへ。最大5回 */
+    for (let attempt = 0, i = 0; attempt < 5 && i < cands.length; attempt++){
+      const m = cands[i];
       let r;
       try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': GEM.key()}, body, signal}); }
-      catch (e) { if (e?.name === 'AbortError') throw {code: 'cancelled'}; throw {code: 'net'}; }
-      if (r.status === 404 && attempt === 0) continue; /* モデル名が変わった → 選び直し */
-      if (r.status === 429) throw {code: 'rate_limited'};
-      if ([400, 401, 403].includes(r.status)){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: /API key|permission|PERMISSION|credential|ACCESS_TOKEN/i.test(msg) ? 'bad_key' : 'failed', status: r.status, msg}; }
-      if (!r.ok){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: 'failed', status: r.status, msg}; }
-      const j = await r.json(), t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-      try { return JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); } catch { throw {code: 'failed', msg: 'AIの返事を読めませんでした: ' + (j.promptFeedback?.blockReason || j.candidates?.[0]?.finishReason || t.slice(0, 60))}; }
+      catch (e) { if (e?.name === 'AbortError') throw {code: 'cancelled'}; last = {code: 'net'}; await new Promise(ok => setTimeout(ok, 800)); i++; continue; }
+      if (r.ok){
+        const j = await r.json(), t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+        try { localStorage.setItem('fb-gem-model', m); } catch {}
+        try { return JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); } catch { throw {code: 'failed', msg: 'AIの返事を読めませんでした: ' + (j.promptFeedback?.blockReason || j.candidates?.[0]?.finishReason || t.slice(0, 60))}; }
+      }
+      let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {}
+      if ([400, 401, 403].includes(r.status) && /API key|permission|PERMISSION|credential|ACCESS_TOKEN/i.test(msg)) throw {code: 'bad_key', status: r.status, msg};
+      if (r.status === 404 && !refreshed){ refreshed = true; cands = await GEM.models(true); i = 0; continue; }
+      last = {code: r.status === 429 ? 'rate_limited' : r.status === 503 || r.status === 500 ? 'busy' : 'failed', status: r.status, msg};
+      if (![429, 500, 503, 404].includes(r.status)) throw last;
+      await new Promise(ok => setTimeout(ok, 700 + attempt * 500)); i++;
     }
-    throw {code: 'failed'};
+    throw last;
   }
 };
 const autoOn = () => !!GEM.key() && !galleryMode;
@@ -1893,7 +1905,7 @@ function autoSaveBulk(){
   if (!autoOn() || bkBusy || !bk.length || $('bulkM').hidden) return;
   if (bk.some(x => x.state === 'wait' || x.state === 'read')) return;
   autoFailed = bk.filter(x => x.state !== 'done').length;
-  setTimeout(() => { if (!bkBusy && bk.length){ $('bkSave').click(); if (autoFailed){ const why = {rate_limited: '(今日の無料の回数の上限かもしれません)', bad_key: '(鍵が使えませんでした)', net: '(通信できませんでした)'}[GEM.last] || (GEM.lastMsg ? `(${GEM.lastMsg})` : '(理由不明)'); paintGem('前回の読み取りの結果:' + (GEM.lastMsg || GEM.last || '不明')); setTimeout(() => toast(`${autoFailed}枚は読み取れませんでした${why}。あとで編集してください`), 1200); } } }, 350);
+  setTimeout(() => { if (!bkBusy && bk.length){ $('bkSave').click(); if (autoFailed){ const why = {rate_limited: '(今日の無料の回数の上限かもしれません)', busy: '(AIが混み合っていました。少し時間をおいて、カードの編集画面の「AIで読み取る」で読み直せます)', bad_key: '(鍵が使えませんでした)', net: '(通信できませんでした)'}[GEM.last] || (GEM.lastMsg ? `(${GEM.lastMsg})` : '(理由不明)'); paintGem('前回の読み取りの結果:' + (GEM.lastMsg || GEM.last || '不明')); setTimeout(() => toast(`${autoFailed}枚は読み取れませんでした${why}。あとで編集してください`), 1200); } } }, 350);
 }
 /* 設定:AIの鍵 */
 function paintGem(msg){
@@ -1944,6 +1956,20 @@ $('tgGo').onclick = async () => {
   $('tgUrl').value = ''; $('tgSt').textContent = ''; await load(); closeForm();
   if (fails) toast(`${fails}件は読み込めませんでした`);
   revealMany(saved);
+};
+
+/* 編集画面:AIで読み取り直す(空欄だけでなく、全部を上書き) */
+$('aiRead').onclick = async () => {
+  if (!sample) return;
+  const i = items.find(x => x.id === editId); let blob = newImg?.blob || null;
+  if (!blob && i){ const rec = (await IDB.all()).find(r => r.id === i.id); blob = rec?.blob || null; }
+  if (!blob){ setStatus('画像がありません。'); return; }
+  $('aiRead').disabled = true; setStatus('AIが読み取り中', true);
+  try { const r = clean(await sample.json(PROMPT(), {images: [blob]}));
+    if (r.title) $('fTitle').value = r.title; if (r.date) $('fDate').value = r.date; if (r.venue) $('fVenue').value = r.venue; if (r.cast.length) $('fCast').value = r.cast.join('、');
+    setStatus('読み取りました。よければ「保存」を押してください。'); }
+  catch (e) { setStatus({rate_limited: '今日の無料の回数の上限かもしれません。', busy: 'AIが混み合っています。少し時間をおいて試してください。', bad_key: '鍵が使えませんでした。'}[e?.code] || ('読み取れませんでした。' + (GEM.lastMsg || ''))); }
+  $('aiRead').disabled = false;
 };
 
 (async()=>{
