@@ -1843,6 +1843,7 @@ try { $('pubName').value = localStorage.getItem('fb-name') || ''; } catch {}
 $('pubName').addEventListener('change', () => { try { localStorage.setItem('fb-name', $('pubName').value.trim()); } catch {} });
 
 /* ===== 写真を選ぶだけ:AI(Gemini)でライブ名・日付・会場・出演者を読み取る =====
+   ・鍵は URL ではなく x-goog-api-key ヘッダーで送る(新しい「AQ.」で始まる鍵はこの方法が必要)
    ・鍵(APIキー)はこの端末のブラウザの中だけに保存する。リポジトリ・サイト・公開ギャラリーには入れない
    ・読み取った結果はそのまま保存してもぎりへ(違っていたら、あとで編集) */
 const GEM = {
@@ -1851,8 +1852,8 @@ const GEM = {
   /* 使えるモデルを一覧から選ぶ(名前が変わっても動くように)。画像に強い flash 系を優先し、無ければ lite */
   async model(force){
     if (!force){ try { const m = localStorage.getItem('fb-gem-model'); if (m) return m; } catch {} }
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(GEM.key()));
-    if (!r.ok) throw {code: r.status === 400 || r.status === 403 ? 'bad_key' : 'net', status: r.status};
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers: {'x-goog-api-key': GEM.key()}});
+    if (!r.ok) throw {code: [400, 401, 403].includes(r.status) ? 'bad_key' : 'net', status: r.status};
     const list = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
     const ok = n => /flash/.test(n) && !/(image|tts|live|audio|embed|thinking|exp|preview|8b)/.test(n);
     const ver = n => +((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
@@ -1861,18 +1862,20 @@ const GEM = {
     try { localStorage.setItem('fb-gem-model', pick); } catch {}
     return pick;
   },
-  async json(prompt, {images = [], signal} = {}){
+  last: '',
+  async json(prompt, {images = [], signal} = {}){ try { return await GEM._json(prompt, {images, signal}); } catch (e) { GEM.last = e?.code || 'failed'; throw e; } },
+  async _json(prompt, {images = [], signal} = {}){
     const parts = [{text: prompt}];
     for (const b of images) parts.push({inline_data: {mime_type: b.type || 'image/jpeg', data: (await b64(b)).split(',')[1]}});
     const body = JSON.stringify({contents: [{role: 'user', parts}], generationConfig: {responseMimeType: 'application/json', temperature: 0}});
     for (let attempt = 0; attempt < 2; attempt++){
       const m = await GEM.model(attempt > 0);
       let r;
-      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(GEM.key())}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body, signal}); }
+      try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': GEM.key()}, body, signal}); }
       catch (e) { if (e?.name === 'AbortError') throw {code: 'cancelled'}; throw {code: 'net'}; }
       if (r.status === 404 && attempt === 0) continue; /* モデル名が変わった → 選び直し */
       if (r.status === 429) throw {code: 'rate_limited'};
-      if (r.status === 400 || r.status === 403){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: /API key|permission|PERMISSION/i.test(msg) ? 'bad_key' : 'failed', msg}; }
+      if ([400, 401, 403].includes(r.status)){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: /API key|permission|PERMISSION/i.test(msg) ? 'bad_key' : 'failed', msg}; }
       if (!r.ok) throw {code: 'failed', status: r.status};
       const j = await r.json(), t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
       try { return JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); } catch { throw {code: 'failed'}; }
@@ -1889,7 +1892,7 @@ function autoSaveBulk(){
   if (!autoOn() || bkBusy || !bk.length || $('bulkM').hidden) return;
   if (bk.some(x => x.state === 'wait' || x.state === 'read')) return;
   autoFailed = bk.filter(x => x.state !== 'done').length;
-  setTimeout(() => { if (!bkBusy && bk.length){ $('bkSave').click(); if (autoFailed) setTimeout(() => toast(`${autoFailed}枚は読み取れませんでした。あとで編集してください`), 1200); } }, 350);
+  setTimeout(() => { if (!bkBusy && bk.length){ $('bkSave').click(); if (autoFailed){ const why = {rate_limited: '(今日の無料の回数の上限かもしれません)', bad_key: '(鍵が使えませんでした)', net: '(通信できませんでした)'}[GEM.last] || ''; setTimeout(() => toast(`${autoFailed}枚は読み取れませんでした${why}。あとで編集してください`), 1200); } } }, 350);
 }
 /* 設定:AIの鍵 */
 function paintGem(msg){
