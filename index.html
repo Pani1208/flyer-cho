@@ -16,6 +16,8 @@
 :root{color-scheme:light;--bg:#f3f4f8;--ink:#15171f;--sub:#6b7084;--line:#e1e3ea;--acc:#ff4d5e;
 --foil:repeating-linear-gradient(115deg,#ff8fb1 0%,#ffe08a 7%,#9dffd0 14%,#8fd9ff 21%,#c7a6ff 28%,#ff8fb1 35%)}
 *{box-sizing:border-box;min-width:0}
+html{touch-action:manipulation;overflow-x:clip;-webkit-text-size-adjust:100%}
+body{overscroll-behavior-x:none}
 body{margin:0;color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip;
   background:radial-gradient(circle,#d9dce6 1px,transparent 1.2px) 0 0/22px 22px,var(--bg)}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -573,9 +575,11 @@ let ad=null;
 arc.addEventListener('pointerdown',e=>{if(e.button>0)return;au();cancelAnimationFrame(arcRaf);arcTarget=null;
   ad={x:e.clientX,y:e.clientY,last:e.clientX,t:performance.now(),v:0,moved:0,id:e.pointerId,cap:false}});
 arc.addEventListener('pointermove',e=>{if(!ad||e.pointerId!==ad.id)return;const dx=e.clientX-ad.last,now=performance.now();
-  ad.moved=Math.max(ad.moved,Math.abs(e.clientX-ad.x));
-  if(!ad.cap&&ad.moved>6){if(Math.abs(e.clientY-ad.y)>ad.moved){ad=null;return}ad.cap=true;arc.classList.add('drag');try{arc.setPointerCapture(e.pointerId)}catch{}}
-  if(!ad.cap)return;
+  const mx=Math.abs(e.clientX-ad.x),my=Math.abs(e.clientY-ad.y);ad.moved=Math.max(ad.moved,mx,my);
+  if(!ad.cap){
+    if(my>8&&my>mx*.8){ad=null;return}
+    if(!(mx>12&&mx>my*1.6))return;
+    ad.cap=true;ad.last=e.clientX;arc.classList.add('drag');try{arc.setPointerCapture(e.pointerId)}catch{}return}
   let np=arcPos-dx/PX();const max=arcList.length-1;if(np<0)np=arcPos-dx/PX()*.35;if(np>max)np=arcPos-dx/PX()*.35;
   arcPos=Math.max(-.6,Math.min(max+.6,np));const dt=Math.max(1,now-ad.t);ad.v=ad.v*.6+(-dx/PX()/dt*16)*.4;ad.last=e.clientX;ad.t=now;arcDraw();$('arcHint').classList.add('off')});
 const arcUp=e=>{if(!ad)return;const was=ad;ad=null;arc.classList.remove('drag');
@@ -740,8 +744,14 @@ async function shrink(file){
   try{
     const img=await new Promise((ok,ng)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=ng;im.src=url});
     const k=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k);
-    const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);
-    return {blob:await new Promise(ok=>c.toBlob(ok,'image/jpeg',.86)),w,h};
+    let c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,0,0,w,h);
+    let W=w,H=h;
+    if(h/w>1.75){ /* スマホのスクショ:上下の黒い余白を切る */
+      const px=g.getImageData(0,0,w,h).data,dark=y=>{let n=0,t=0;for(let x=0;x<w;x+=4){const i=(y*w+x)*4;t++;if(px[i]*.3+px[i+1]*.59+px[i+2]*.11<40)n++}return n/t>.6};
+      let t=0,b=h;while(t<h&&dark(t))t++;while(b>t&&dark(b-1))b--;
+      if(b-t>h*.35&&(t>h*.03||h-b>h*.03)){const c2=document.createElement('canvas');c2.width=w;c2.height=b-t;c2.getContext('2d').drawImage(c,0,t,w,b-t,0,0,w,b-t);c=c2;H=b-t}
+    }
+    return {blob:await new Promise(ok=>c.toBlob(ok,'image/jpeg',.86)),w:W,h:H};
   }finally{URL.revokeObjectURL(url)}
 }
 
