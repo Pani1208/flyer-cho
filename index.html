@@ -336,7 +336,7 @@ details.more summary{cursor:pointer;color:var(--sub);font-size:14px;min-height:4
   <div id="list"></div>
   <p class="empty" id="empty" hidden>見つかりませんでした。検索ワードや年を変えてみてください。</p>
   <div class="bkup">
-    <div><b>バックアップ</b><p>カードはこのブラウザの中に保存されています。機種変更やブラウザのデータ削除で消えないよう、ときどき書き出しておいてください。別の端末で「読み込む」と同じカードが入ります。</p><p class="bn" id="bkupNote"></p></div>
+    <div><b>バックアップ</b><p>カードはこのブラウザの中に保存されています。機種変更やブラウザのデータ削除で消えないよう、ときどき書き出しておいてください。別の端末で「読み込む」と同じカードが入ります(同じカードは内容が上書きされます)。</p><p class="bn" id="bkupNote"></p></div>
     <div class="bb"><button class="btn" id="bkOut">書き出す</button><label class="btn" for="bkIn">読み込む</label><input type="file" id="bkIn" accept="application/json,.json" hidden></div>
   </div>
 </section>
@@ -911,15 +911,16 @@ $('bkIn').addEventListener('change',async()=>{
   const f=$('bkIn').files[0];$('bkIn').value='';if(!f)return;const st=$('bkupNote');st.textContent='読み込み中…';
   try{
     const data=JSON.parse(await f.text());if(data?.app!=='flyer-cho'||!Array.isArray(data.cards))throw 0;
-    const have=new Set(items.map(x=>x.id));let add=0;
+    const have=new Set(items.map(x=>x.id));let add=0,upd=0;
     for(const c of data.cards){
-      if(!c||typeof c.id!=='string'||have.has(c.id))continue;
+      if(!c||typeof c.id!=='string'||!c.id||c.id.length>60)continue;
       let blob=null;if(typeof c.image==='string'&&c.image.startsWith('data:image/'))blob=await (await fetch(c.image)).blob();
       const rec={id:c.id,title:String(c.title||'').slice(0,120),date:/^\d{4}-\d{2}-\d{2}$/.test(c.date||'')?c.date:'',venue:String(c.venue||'').slice(0,80),
         cast:Array.isArray(c.cast)?c.cast.map(String).slice(0,60):[],url:okUrl(c.url),memo:String(c.memo||'').slice(0,3000),fav:!!c.fav,img:blob?'1':'',w:+c.w||0,h:+c.h||0,created:+c.created||Date.now(),blob};
-      await IDB.put(rec);add++;
+      if(!blob&&have.has(c.id)){const old=(await IDB.all()).find(r=>r.id===c.id);if(old?.blob){rec.blob=old.blob;rec.img='1';rec.w=old.w;rec.h=old.h}}
+      await IDB.put(rec);if(have.has(c.id))upd++;else add++;
     }
-    await load();st.textContent=`${add}枚を読み込みました(すでにあるカードは飛ばしました)。`;
+    await load();st.textContent=`新しく${add}枚を追加、${upd}枚の内容を更新しました。`;
   }catch{st.textContent='このファイルは読み込めませんでした。フライヤー帳のバックアップファイルを選んでください。'}
 });
 
