@@ -379,7 +379,8 @@ body{overscroll-behavior:none;touch-action:pan-x pan-y;-webkit-user-select:none;
 input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
 /* 旧フォーム類は紙の箱に。変数はこの中だけで旧デザインの値を使う */
 .box,.gbar{--ink:#1b1a19;--sub:#6f695e;--line:#ddd5c5;--acc:#d2343f;color:var(--ink)}
-.modal{z-index:45!important;background:rgba(12,11,10,.66)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#toast.toast{z-index:70}
+.modal{z-index:60!important;background:rgba(12,11,10,.66)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .box{background:#fbf8f1!important;border-radius:14px!important}
 .box .btn.pri{background:#1b1a19;border-color:#1b1a19}
 .box label.f input,.box label.f textarea,.box .bf input,.box .shname input{background:#fff}
@@ -391,7 +392,10 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .note{color:var(--sub);font-size:13px;margin:10px 16px 0}.note:empty{display:none}
 #bkDot{display:none!important}
 #toast.toast{white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.5;border-radius:16px}
-#aiRead{margin:0 0 12px}#aiRead[hidden]{display:none}
+#aiRead{margin:0 0 12px}
+.shmode{display:flex;margin:0 0 12px;padding:3px;border-radius:99px;background:#ece6da}.shmode[hidden]{display:none}
+.shmode button{flex:1;height:36px;border:0;border-radius:99px;background:none;font-weight:700;font-size:14px;color:#2a2722}
+.shmode button[aria-pressed=true]{background:#1b1a19;color:#fff}#aiRead[hidden]{display:none}
 .tg{margin:-2px 0 12px;padding:12px 14px;border:1px dashed var(--line);border-radius:14px}
 .tg b{display:block;font-size:14px;margin-bottom:6px}
 .tg textarea{display:block;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px 10px;font:inherit;font-size:16px;color:var(--ink);resize:vertical}
@@ -577,6 +581,7 @@ body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 <div class="modal" id="shM" hidden>
   <div class="box shbox">
     <h2 id="shT">シェア</h2>
+    <div class="shmode" id="shMode" hidden><button type="button" data-k="card" aria-pressed="true">カードの画像</button><button type="button" data-k="flyer" aria-pressed="false">フライヤーだけ</button></div>
     <div class="shprev"><img id="shImg" alt="シェア用の画像"><p class="status" id="shSt"></p></div>
     <label class="shname">表示名<input id="shName" maxlength="20" placeholder="例:やまうち"></label>
     <div class="shgrid">
@@ -1108,7 +1113,21 @@ $('vPrev').onclick = () => { Proto.snd('flip'); view(vList, vI - 1); };
 $('vNext').onclick = () => { Proto.snd('flip'); view(vList, vI + 1); };
 $('vClose').onclick = closeView;
 $('vEdit').onclick = () => { const c = vList[vI]; const i = c && items.find(x => x.id === c.id); closeView(); if (i) openForm(i); };
-$('vShare').onclick = () => { const c = vList[vI]; const i = c && items.find(x => x.id === c.id); if (i) openShare(() => cardImage(i)); };
+/* 1枚のシェア:「カードの画像」と「フライヤーだけ(元の写真そのまま)」を切り替えられる */
+let shItem = null, shKind = 'card';
+try { shKind = localStorage.getItem('fb-shkind') || 'card'; } catch {}
+async function flyerImage(i){
+  const rec = (await IDB.all()).find(r => r.id === i.id);
+  if (!rec?.blob) throw 0;
+  const n = numOf.get(i.id);
+  return {blob: rec.blob, text: `「${i.title || '無題のライブ'}」(${fmtDate(i.date)}${i.venue ? ' ' + i.venue : ''})\n#フライヤー帳\n${SITE}`, name: `flyer-No${pad(n)}.jpg`, title: 'フライヤーをシェア'};
+}
+function shareItem(){ const i = shItem; if (!i) return;
+  document.querySelectorAll('#shMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === shKind));
+  openShare(() => shKind === 'flyer' && i.img ? flyerImage(i) : cardImage(i)).then(() => { $('shMode').hidden = !i.img || galleryMode; }); }
+$('vShare').onclick = () => { const c = vList[vI]; shItem = c && items.find(x => x.id === c.id); if (shItem) shareItem(); };
+$('shMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.k === shKind) return; shKind = b.dataset.k; try { localStorage.setItem('fb-shkind', shKind); } catch {} shareItem(); });
+$('shareBtn').addEventListener('click', () => { shItem = null; $('shMode').hidden = true; }, true);
 
 /* ===== もぎり v3:右はしをつまんで左へ =====
    1) 最初の穴だけ固い(ゴムのような抵抗 → 「ブツッ」)
@@ -1560,8 +1579,8 @@ async function openShare(make){
   $('shM').hidden=false;$('shImg').removeAttribute('src');$('shSt').textContent='画像を作っています…';$('shNote').textContent='';shCur=null;
   let nm='';try{nm=localStorage.getItem('fb-name')||''}catch{}$('shName').value=galleryMode?'':nm;$('shName').parentElement.hidden=galleryMode;
   try{
-    const r=await make();const blob=await new Promise(ok=>r.cv.toBlob(ok,'image/png'));
-    r.file=new File([blob],r.name,{type:'image/png'});r.url=URL.createObjectURL(blob);shCur=r;
+    const r=await make();const blob=r.blob||await new Promise(ok=>r.cv.toBlob(ok,'image/png'));
+    r.file=new File([blob],r.name,{type:blob.type||'image/png'});r.url=URL.createObjectURL(blob);shCur=r;
     $('shT').textContent=r.title;$('shImg').src=r.url;$('shSt').textContent='';
     const can=!!(navigator.canShare&&navigator.canShare({files:[r.file]}));$('shNative').hidden=!can;
     $('shNote').textContent=galleryMode?'':PUB.url()?'リンクを開くと、最後に公開したときの画像つきコレクションを見られます。新しいカードも見せるには、設定の「公開内容を更新する」を押してください。':'リンクを開くと、カードの一覧(ライブ名・日付・会場・出演者)を見られます。フライヤー画像も見せたいときは、設定の「画像つきで公開」から公開してください。';
