@@ -1899,7 +1899,8 @@ function paintGem(msg){
   if (msg !== undefined) $('gemNote').textContent = msg;
 }
 $('gemSave').onclick = async () => {
-  const k = $('gemKey').value.trim(); if (!/^[\w-]{20,}$/.test(k)){ paintGem('鍵の形が正しくないようです。コピーし直して貼り付けてください。'); return; }
+  /* 貼り付けで混ざりやすい空白・改行・引用符は取り除く。形の判定はゆるくして、使えるかは Google 側の返事で確かめる */
+  const k = $('gemKey').value.replace(/[\s\u200b\u3000]+/g, '').replace(/^["'「『]+|["'」』]+$/g, ''); if (!/^[\x21-\x7e]{20,300}$/.test(k)){ paintGem('鍵が短すぎるか、使えない文字が入っているようです。コピーし直して貼り付けてください。'); return; }
   $('gemSave').disabled = true; paintGem('確認しています…'); GEM.setKey(k);
   try { const m = await GEM.model(true); syncSample(); $('gemKey').value = ''; paintGem(`使えるようになりました(${m})。「＋ 追加」で写真を選ぶだけで、ライブ名などが自動で入ります。`); }
   catch (e) { GEM.setKey(''); syncSample(); paintGem(e?.code === 'bad_key' ? 'この鍵は使えませんでした。もう一度コピーして貼り付けてください。' : e?.code === 'no_model' ? '画像を読めるモデルが見つかりませんでした。' : '確認できませんでした(通信できませんでした)。'); }
