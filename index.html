@@ -1842,6 +1842,7 @@ paintPub();
 try { $('pubName').value = localStorage.getItem('fb-name') || ''; } catch {}
 $('pubName').addEventListener('change', () => { try { localStorage.setItem('fb-name', $('pubName').value.trim()); } catch {} });
 
+const APPV = '11/30-d';
 /* ===== 写真を選ぶだけ:AI(Gemini)でライブ名・日付・会場・出演者を読み取る =====
    ・鍵は URL ではなく x-goog-api-key ヘッダーで送る(新しい「AQ.」で始まる鍵はこの方法が必要)
    ・鍵(APIキー)はこの端末のブラウザの中だけに保存する。リポジトリ・サイト・公開ギャラリーには入れない
@@ -1862,8 +1863,8 @@ const GEM = {
     try { localStorage.setItem('fb-gem-model', pick); } catch {}
     return pick;
   },
-  last: '',
-  async json(prompt, {images = [], signal} = {}){ try { return await GEM._json(prompt, {images, signal}); } catch (e) { GEM.last = e?.code || 'failed'; throw e; } },
+  last: '', lastMsg: '',
+  async json(prompt, {images = [], signal} = {}){ try { return await GEM._json(prompt, {images, signal}); } catch (e) { GEM.last = e?.code || 'failed'; GEM.lastMsg = [e?.status, e?.msg].filter(Boolean).join(' ').slice(0, 140); throw e; } },
   async _json(prompt, {images = [], signal} = {}){
     const parts = [{text: prompt}];
     for (const b of images) parts.push({inline_data: {mime_type: b.type || 'image/jpeg', data: (await b64(b)).split(',')[1]}});
@@ -1875,10 +1876,10 @@ const GEM = {
       catch (e) { if (e?.name === 'AbortError') throw {code: 'cancelled'}; throw {code: 'net'}; }
       if (r.status === 404 && attempt === 0) continue; /* モデル名が変わった → 選び直し */
       if (r.status === 429) throw {code: 'rate_limited'};
-      if ([400, 401, 403].includes(r.status)){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: /API key|permission|PERMISSION/i.test(msg) ? 'bad_key' : 'failed', msg}; }
-      if (!r.ok) throw {code: 'failed', status: r.status};
+      if ([400, 401, 403].includes(r.status)){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: /API key|permission|PERMISSION|credential|ACCESS_TOKEN/i.test(msg) ? 'bad_key' : 'failed', status: r.status, msg}; }
+      if (!r.ok){ let msg = ''; try { msg = (await r.json()).error?.message || ''; } catch {} throw {code: 'failed', status: r.status, msg}; }
       const j = await r.json(), t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-      try { return JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); } catch { throw {code: 'failed'}; }
+      try { return JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); } catch { throw {code: 'failed', msg: 'AIの返事を読めませんでした: ' + (j.promptFeedback?.blockReason || j.candidates?.[0]?.finishReason || t.slice(0, 60))}; }
     }
     throw {code: 'failed'};
   }
@@ -1892,13 +1893,13 @@ function autoSaveBulk(){
   if (!autoOn() || bkBusy || !bk.length || $('bulkM').hidden) return;
   if (bk.some(x => x.state === 'wait' || x.state === 'read')) return;
   autoFailed = bk.filter(x => x.state !== 'done').length;
-  setTimeout(() => { if (!bkBusy && bk.length){ $('bkSave').click(); if (autoFailed){ const why = {rate_limited: '(今日の無料の回数の上限かもしれません)', bad_key: '(鍵が使えませんでした)', net: '(通信できませんでした)'}[GEM.last] || ''; setTimeout(() => toast(`${autoFailed}枚は読み取れませんでした${why}。あとで編集してください`), 1200); } } }, 350);
+  setTimeout(() => { if (!bkBusy && bk.length){ $('bkSave').click(); if (autoFailed){ const why = {rate_limited: '(今日の無料の回数の上限かもしれません)', bad_key: '(鍵が使えませんでした)', net: '(通信できませんでした)'}[GEM.last] || (GEM.lastMsg ? `(${GEM.lastMsg})` : '(理由不明)'); paintGem('前回の読み取りの結果:' + (GEM.lastMsg || GEM.last || '不明')); setTimeout(() => toast(`${autoFailed}枚は読み取れませんでした${why}。あとで編集してください`), 1200); } } }, 350);
 }
 /* 設定:AIの鍵 */
 function paintGem(msg){
   const k = GEM.key();
   $('gemOut').hidden = !!k; $('gemIn').hidden = !k;
-  if (k){ let m = ''; try { m = localStorage.getItem('fb-gem-model') || ''; } catch {} $('gemWho').textContent = `設定済み(…${k.slice(-4)})${m ? ' ・ ' + m : ''}`; }
+  if (k){ let m = ''; try { m = localStorage.getItem('fb-gem-model') || ''; } catch {} $('gemWho').textContent = `設定済み(…${k.slice(-4)})${m ? ' ・ ' + m : ''} ・ 版 ${APPV}`; }
   if (msg !== undefined) $('gemNote').textContent = msg;
 }
 $('gemSave').onclick = async () => {
