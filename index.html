@@ -414,7 +414,8 @@ button,a,label{-webkit-tap-highlight-color:transparent}
 body.gallery .gbar{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:10px 16px;background:#f4f1ea;font-size:14px;font-weight:700}
 body.gallery .gbar a{flex:none;height:36px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;background:#1b1a19;color:#fff;text-decoration:none;font-size:13px}
 body.gallery #addBtn,body.gallery .tabbar button[data-s=set],body.gallery #vEdit{display:none!important}
-body.gallery .tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.gallery .tabbar,body.gallery .tools{display:none!important}
+body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .box .scan::after{background:var(--foil);background-size:300% 100%}
 
 </style>
@@ -848,7 +849,8 @@ const SCREENS = ['home', 'album', 'zukan', 'set'];
 let screen = 'home';
 function go(s, push = true){
   if (s === 'coll') s = 'album'; /* 前のURL(#coll)も棚へ */
-  if (!SCREENS.includes(s) || (galleryMode && s === 'set')) s = 'home';
+  if (!SCREENS.includes(s)) s = 'home';
+  if (galleryMode) s = 'album'; /* 公開リンクを開いた人には棚だけを見せる */
   screen = s; SCREENS.forEach(k => $('sc-' + k).hidden = k !== s);
   document.querySelectorAll('.tabbar button[data-s]').forEach(b => b.dataset.s === s ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (push && location.hash !== '#' + s){ try { history.replaceState(null, '', '#' + s); } catch {} }
