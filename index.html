@@ -22,6 +22,10 @@
 /* 公開リンク:ページの残りを読み込む前に、ギャラリーの一覧の取得を始めておく */
 (function(){var m=location.search.match(/[?&]p=([0-9a-f-]{36})/i);if(m)window.__galP=fetch('https://mdktvleuahjhvakdodyp.supabase.co/storage/v1/object/public/galleries/'+m[1]+'/gallery.json?t='+Date.now()).then(function(r){if(!r.ok)throw 0;return r.json()});})();
 </script>
+<!-- アクセス解析(GoatCounter):開いた回数だけを数える。カードの中身・画像は送らない。
+     ページは「アプリ」「公開ギャラリー」「文字だけの閲覧リンク」の3つに分けて数える -->
+<script>window.goatcounter={path:function(){var q=location.search;return /[?&]p=/.test(q)?'/gallery':/[?&]g=/.test(q)?'/link':'/app'}};</script>
+<script data-goatcounter="https://flyercho.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- 文字の読み込みで画面の表示を待たせない -->
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
