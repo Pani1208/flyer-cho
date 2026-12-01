@@ -7,7 +7,14 @@
 <meta name="description" content="行ったライブのフライヤーを、カードにして集めるコレクション帳">
 <meta name="theme-color" content="#1b1a19">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://mdktvleuahjhvakdodyp.supabase.co" crossorigin>
+<script>
+/* 公開リンク:ページの残りを読み込む前に、ギャラリーの一覧の取得を始めておく */
+(function(){var m=location.search.match(/[?&]p=([0-9a-f-]{36})/i);if(m)window.__galP=fetch('https://mdktvleuahjhvakdodyp.supabase.co/storage/v1/object/public/galleries/'+m[1]+'/gallery.json?t='+Date.now()).then(function(r){if(!r.ok)throw 0;return r.json()});})();
+</script>
+<!-- 文字の読み込みで画面の表示を待たせない -->
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 
 /* VOICE 紙もののアルバムを持ち歩く感覚。深緑のクロス装丁に厚紙カード
@@ -402,6 +409,12 @@ html.gal-early #sc-home{display:none!important}html.gal-early #sc-album{display:
 .sug::-webkit-scrollbar{display:none}
 .sug button{flex:none;height:34px;padding:0 12px;border-radius:99px;border:1px solid #d8cfbe;background:#fff;color:#2a2722;font:inherit;font-size:14px;font-weight:700;white-space:nowrap}
 .sug button small{margin-left:5px;font:400 12px Anton;color:#a39a89}
+/* 公開リンクの読み込み中:棚の形だけ先に見せる */
+.skel{padding:18px 0}.skel .sk-p{width:96px;height:28px;margin:0 16px;border-radius:3px;background:#3a332a}
+.skel .sk-row{display:flex;justify-content:center;gap:18px;align-items:flex-end;height:250px;padding-top:30px;overflow:hidden}
+.skel .sk-row i{flex:none;width:128px;height:190px;border-radius:8px;background:linear-gradient(110deg,#26231f 30%,#34302a 50%,#26231f 70%);background-size:300% 100%;animation:skl 1.4s linear infinite}
+.skel .sk-row i:first-child,.skel .sk-row i:last-child{transform:scale(.88);opacity:.7}
+@keyframes skl{to{background-position:-150% 0}}
 #aiRead{margin:0 0 12px}
 .shmode{display:flex;margin:0 0 12px;padding:3px;border-radius:99px;background:#ece6da}.shmode[hidden]{display:none}
 .shmode button{flex:1;height:36px;border:0;border-radius:99px;background:none;font-weight:700;font-size:14px;color:#2a2722}
@@ -862,7 +875,7 @@ for (let i = 40; i >= 0; i--) pts.push(`${(i * 2.5).toFixed(1)}% ${i % 2 ? '100%
 const CLIP = `polygon(${pts.join(',')})`;
 const LAYERS = 7, STEP = 1.1, wrOf = c => c.land ? 88 / 52 : 52 / 62;
 const stamp = c => `<span class="stamp">入場<b>${c.date ? esc(c.date.slice(5).replace('-', '.')) : '★'}</b></span>`;
-const faceHTML = c => `<div class="win">${c.src ? `<img src="${esc(c.src)}" alt="" draggable="false" decoding="async" loading="lazy">` : `<span class="noimg"><b>${esc(c.title)}</b>NO FLYER</span>`}</div>
+const faceHTML = c => `<div class="win">${c.src ? `<img src="${esc(c.src)}" alt="" draggable="false" decoding="async">` : `<span class="noimg"><b>${esc(c.title)}</b>NO FLYER</span>`}</div>
   <div class="foot"><span class="pno">${pad(c.no)}</span><span class="ptx"><b>${esc(c.title)}</b><i>${esc(fmtDate(c.date))}${c.venue ? ' ・ ' + esc(c.venue) : ''}</i></span>${c.fav ? '<span class="seal">★</span>' : ''}</div>`;
 const backHTML = c => `<h3>${esc(c.title)}</h3>${esc(fmtDate(c.date))}${c.venue ? '<br>' + esc(c.venue) : ''}${c.cast.length ? '<br>出演:' + c.cast.map(esc).join('、') : ''}${c.memo ? `<p class="bmemo">${esc(c.memo)}</p>` : ''}`;
 function cardHTML(c, w, {clip = CLIP, stamped = true, layers = LAYERS} = {}){
@@ -875,7 +888,7 @@ function slabHTML(c, w, mode, L = 9){
   const st = 10.8 / L; let ly = ''; for (let k = 1; k <= L; k++) ly += `<div class="ly${k === 1 || k === L ? '' : ' e'}" style="transform:translateZ(${(-k * st).toFixed(1)}px)"></div>`;
   const inner = mode === 'card'
     ? `<div class="well card${c.fav ? ' st' : ''}"><div class="inner pf grain" style="--w:${w * .78}px;--clip:${CLIP}">${faceHTML(c)}</div></div>`
-    : `<div class="well"><img src="${esc(c.src)}" alt="" draggable="false" decoding="async" loading="lazy"></div>`;
+    : `<div class="well"><img src="${esc(c.src)}" alt="" draggable="false" decoding="async"></div>`;
   return `<div class="slab${c.fav ? ' star' : ''}" style="--w:${w}px;--r:${c.ratio};--h:${c.hue};--wr:${wrOf(c)}">${ly}
     <div class="face"><div class="label"><span class="no"><small>No.</small>${pad(c.no)}</span><span class="lt"><b>${esc(c.title)}</b><i>${esc(fmtDate(c.date))}${c.venue ? ' ・ ' + esc(c.venue) : ''}</i></span></div>
       ${inner}<div class="sheen"></div></div>
@@ -1825,8 +1838,8 @@ const PUB = {
   /* 受け取った人:公開された gallery.json を読んで、画像つきのカードにする */
   async load(uid){
     if (!UUID.test(uid)) throw 0;
-    const r = await fetch(PUB.pub(uid, 'gallery.json') + '?t=' + Date.now()); if (!r.ok) throw 0;
-    const g = await r.json(); if (g?.app !== 'flyer-cho-gallery' || !Array.isArray(g.c)) throw 0;
+    let g = null; try { g = window.__galP ? await window.__galP : null; } catch {} window.__galP = null;
+    if (!g){ const r = await fetch(PUB.pub(uid, 'gallery.json') + '?t=' + Date.now()); if (!r.ok) throw 0; g = await r.json(); } if (g?.app !== 'flyer-cho-gallery' || !Array.isArray(g.c)) throw 0;
     const cards = g.c.slice(0, 2000).map((c, k) => { const id = /^[\w-]{1,60}$/.test(c.id || '') ? c.id : 'p' + k;
       if (c.x){ const v = '?v=' + (+c.x || 0), big = PUB.pub(uid, encodeURIComponent(id) + '.jpg') + v;
         urlCache.set(id, c.s ? PUB.pub(uid, encodeURIComponent(id) + '_s.jpg') + v : big); bigCache.set(id, big); }
@@ -2078,7 +2091,7 @@ async function normVenues(){
 (async()=>{
   const pq=new URLSearchParams(location.search).get('p');
   if(pq){
-    note.textContent='コレクションを読み込んでいます…';
+    note.textContent='コレクションを読み込んでいます…';$('albums').innerHTML='<div class=skel><div class=sk-p></div><div class=sk-row><i></i><i></i><i></i></div></div>'.repeat(2);
     try{
       const g=await PUB.load(pq);galleryMode=true;canEdit=false;document.body.classList.add('gallery');
       items=g.cards;loaded=true;renumber();
