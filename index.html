@@ -395,6 +395,8 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 html.gal-early #sc-home{display:none!important}html.gal-early #sc-album{display:block!important}html.gal-early .tabbar,html.gal-early .tools{display:none!important}
 /* ===== 軽量化 ===== */
 .item::after{filter:none!important;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent)!important}
+.slab.flipped>.face,.slab:not(.flipped)>.back{visibility:hidden}
+.pc.flipped>.pf,.pc:not(.flipped)>.pb{visibility:hidden}
 #aiRead{margin:0 0 12px}
 .shmode{display:flex;margin:0 0 12px;padding:3px;border-radius:99px;background:#ece6da}.shmode[hidden]{display:none}
 .shmode button{flex:1;height:36px;border:0;border-radius:99px;background:none;font-weight:700;font-size:14px;color:#2a2722}
@@ -1121,6 +1123,7 @@ function view(list, i){
   $('vPrev').disabled = i <= 0; $('vNext').disabled = i >= list.length - 1; $('vPos').textContent = `${i + 1} / ${list.length} ・ ドラッグで回す ・ タップで裏返す`;
   $('vEdit').hidden = !canEdit || !db; const u = okUrl(c.url); $('vUrl').hidden = !u; if (u) $('vUrl').href = u;
   Proto.turnable(turn, (ry, rx) => { s.style.setProperty('--ry', ry.toFixed(2) + 'deg'); s.style.setProperty('--rx', rx.toFixed(2) + 'deg');
+    s.classList.toggle('flipped', Math.cos(ry * Math.PI / 180) < 0); /* 表と裏のどちらを見せるかを角度で決める(表の中身が裏に透けないように) */
     s.style.setProperty('--lx', (50 - Math.sin(ry * Math.PI / 180) * 70).toFixed(1) + '%'); });
 }
 const closeView = () => { if ($('vw').hidden) return; $('vw').hidden = true; $('stage').innerHTML = ''; viewIdx = -1; Proto.snd('slide'); };
@@ -1320,7 +1323,7 @@ function detach(){
       if (y < innerHeight) requestAnimationFrame(fly); else T.flap.style.visibility = 'hidden'; };
     requestAnimationFrame(fly);
   }, Proto.reduced ? 0 : 70);
-  const t = ms => Proto.reduced ? 0 : ms, stp = card.querySelector('.pb .stamp'), ry = v => card.style.setProperty('--ry', v + 'deg');
+  const t = ms => Proto.reduced ? 0 : ms, stp = card.querySelector('.pb .stamp'), ry = v => { card.style.setProperty('--ry', v + 'deg'); card.classList.toggle('flipped', Math.cos(v * Math.PI / 180) < 0); };
   setTimeout(() => { Proto.snd('slide'); Proto.spring(0, 180, ry, {k: 120, c: 16}); }, t(700));
   setTimeout(() => { stp.classList.add('on'); setTimeout(() => { Proto.snd('thud'); Proto.haptic(30); }, 200); }, t(1400));
   setTimeout(() => { Proto.spring(180, 360, ry, {k: 120, c: 16, done: () => ry(0)}); }, t(2300));
@@ -1339,7 +1342,7 @@ function quickStamp(c){
   const op = $('op'); op.className = 'pt-modal op'; $('opDone').textContent = opQ.length ? `次のカード(残り${opQ.length}枚)` : '棚に飾る';
   $('opHint').textContent = ''; $('meter').style.transform = 'scaleX(1)';
   $('ticket').style.width = w + 'px'; $('ticket').innerHTML = cardHTML(c, w, {stamped: false});
-  const card = $('ticket').querySelector('.pc'), stp = card.querySelector('.pb .stamp'), ry = v => card.style.setProperty('--ry', v + 'deg'), t = ms => Proto.reduced ? 0 : ms;
+  const card = $('ticket').querySelector('.pc'), stp = card.querySelector('.pb .stamp'), ry = v => { card.style.setProperty('--ry', v + 'deg'); card.classList.toggle('flipped', Math.cos(v * Math.PI / 180) < 0); }, t = ms => Proto.reduced ? 0 : ms;
   T = {c, off: true};
   card.animate([{transform: 'translateX(60px) rotate(4deg)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)'});
   Proto.snd('slide');
