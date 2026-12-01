@@ -511,9 +511,8 @@ body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
   <div class="panel paper grain" id="autoBox" hidden><b>自動バックアップ(パソコンのChrome・Edge)</b>
     <p>保存先のファイルを1回選ぶと、カードを追加・編集するたびに自動でそのファイルへ上書き保存します。</p><p class="bn" id="autoNote"></p>
     <div class="row"><button type="button" id="autoSet">保存先を選ぶ</button><button type="button" id="autoResume" hidden>再開</button></div></div>
-  <div class="panel paper grain"><b>効果音</b><p>もぎる・めくる・押すときの音。場面ごとに音と音量を選べます。iPhoneのマナーモード中は鳴りません。</p>
-    <div class="row"><button type="button" id="sndSet"></button></div>
-    <div id="sndRoles"></div></div>
+  <div class="panel paper grain"><b>効果音</b><p>もぎる・めくる・押すときの音。iPhoneのマナーモード中は鳴りません。</p>
+    <div class="row"><button type="button" id="sndSet"></button></div></div>
   <p class="pnote">効果音の録音素材:button-sounds(Josh Comeau、MITライセンス)、電子音:uisfx(CC0)。ライセンスは sfx フォルダ内にあります。</p>
 </main>
 
@@ -828,6 +827,7 @@ async function load(changed=true){
   for(const c of [fullCache,thCache])for(const [id,u] of c)if(!alive.has(id)){URL.revokeObjectURL(u);c.delete(id)}
   for(const id of [...urlCache.keys()])if(!alive.has(id))urlCache.delete(id);
   loaded=true;renumber();refresh();bkCheck();if(changed)autoSave();
+  if(typeof normVenues==='function')setTimeout(normVenues,300);
   if(typeof makeThumbs==='function')setTimeout(makeThumbs,600);
 }
 const okUrl=u=>/^https:\/\//i.test(u||'')?u:'';
@@ -1366,35 +1366,9 @@ function revealMany(list){
   startMogiri(cs, before);
 }
 
-/* ===== 設定:効果音 ===== */
-const SND_ROLES = [
-  {id: 'tick', t: 'めくる「コッ」', demo: 'run', opts: [['hi75-knob', 'ロータリーノブ'], ['mx-master-3', 'マウスのホイール'], ['treadmill-pitched', 'ダイヤル'], ['carson-microflip', '小さなスイッチ'], ['synth', '合成音']]},
-  {id: 'tap', t: 'ボタン', demo: 'tri', opts: [['uhk-soft', '静かなキーボード'], ['halo-soft', '軽いキー'], ['asus-mouse', 'マウスのクリック'], ['ergo-mx', 'エルゴマウス'], ['sd-standard', '標準的なスイッチ'],
-    ['uhk-medium', 'キーボード(中くらい)'], ['asus-kbd-soft', 'ノートPCのキー'], ['hi75-soft', 'メカニカルキー(静か)'], ['halo-hard', 'メカニカルキー(硬め)'], ['raddy-medium', '小型スイッチ'], ['raddy-high', '小型スイッチ(高め)'],
-    ['sd-clicky', 'クリッキーなスイッチ'], ['sd-resonant', '響くスイッチ'], ['sd-squelchy', 'ぷにっとしたスイッチ'], ['sd-metallic', '金属っぽいスイッチ'], ['iidx', 'ゲーム機のボタン'], ['led-blacklight', 'ライトのスイッチ'],
-    ['synth-on', 'シンセのスイッチ'], ['tonal-on', '音程のあるスイッチ'], ['u/minimal-press', '電子音:ミニマル'], ['u/soft-press', '電子音:ソフト'], ['u/glass-press', '電子音:ガラス'], ['u/glass-select', '電子音:ガラス(選択)'],
-    ['u/arcade-press', '電子音:アーケード'], ['u/arcade-select', '電子音:アーケード(選択)'], ['u/scifi-press', '電子音:SF'], ['u/scifi-select', '電子音:SF(選択)'], ['u/mechanical-press', '電子音:メカ'],
-    ['u/organic-press', '電子音:オーガニック'], ['u/dreamy-press', '電子音:ドリーミー'], ['u/rubber-press', '電子音:ラバー'], ['u/zen-press', '電子音:禅'], ['synth', '合成音']]},
-  {id: 'tab', t: 'タブ', demo: 'tri', opts: [['kvm-switch', '切り替えスイッチ'], ['guitar-toggle-on', 'ギターのトグル'], ['rival-3', 'ゲーミングマウス'], ['carson-microflip', '小さなスイッチ'], ['synth-on', 'シンセのスイッチ'],
-    ['u/glass-select', '電子音:ガラス(選択)'], ['u/scifi-select', '電子音:SF(選択)'], ['u/zen-press', '電子音:禅'], ['synth', '合成音(場所ごとに音程)']]},
-  {id: 'open', t: 'ケース・追加', demo: 'one', opts: [['camera-latch', 'カメラのフタの留め具'], ['popper-dice', 'プラケースとサイコロ'], ['popper-empty', '空のプラケース'], ['lock-open', '錠前が開く'], ['lock-closed', '錠前が閉まる'], ['synth', '合成音']]},
-  {id: 'thud', t: 'スタンプ', demo: 'one', opts: [['low-thumps', '低い「トン」'], ['synth', '合成音']]}
-];
-function sndDemo(r){ Proto.unlock(); const role = SND_ROLES.find(x => x.id === r), k = Proto.sfx[r] || 'synth', hit = i => Proto.snd(r, {force: k, n: i}); Proto.loadSample(k);
-  if (role.demo === 'run'){ let t = 0; [180, 150, 120, 95, 80, 70, 70, 80, 100, 130, 170].forEach((g, i) => { t += g; setTimeout(() => hit(i), t); }); }
-  else if (role.demo === 'tri') [0, 260, 520].forEach((t, i) => setTimeout(() => hit(i), t + 60)); else setTimeout(() => hit(0), 60); }
-function renderSnd(){
-  $('sndRoles').innerHTML = SND_ROLES.map(r => `<div class="sndrow"><b>${esc(r.t)}</b>
-    <select data-r="${r.id}" aria-label="${esc(r.t)}の音">${r.opts.map(([k, n]) => `<option value="${k}"${(Proto.sfx[r.id] || 'synth') === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
-    <button type="button" class="sndplay" data-r="${r.id}" aria-label="${esc(r.t)}を試聴">▶</button>
-    <input type="range" min="0.15" max="1.5" step="0.05" value="${Proto.vol[r.id] ?? 1}" data-r="${r.id}" aria-label="${esc(r.t)}の音量"></div>`).join('');
-}
-$('sndRoles').addEventListener('change', e => { const t = e.target; if (t.matches('select')){ Proto.setSfx(t.dataset.r, t.value); sndDemo(t.dataset.r); } if (t.matches('input[type=range]')) sndDemo(t.dataset.r); });
-$('sndRoles').addEventListener('input', e => { const t = e.target; if (t.matches('input[type=range]')) Proto.setVol(t.dataset.r, +t.value); });
-$('sndRoles').addEventListener('click', e => { const b = e.target.closest('.sndplay'); if (b) sndDemo(b.dataset.r); });
-const paintSnd = () => { $('sndSet').textContent = Proto.mute ? '音:OFF' : '音:ON'; $('sndRoles').hidden = Proto.mute; };
+/* ===== 設定:効果音(音の種類と音量は固定。前に選んだものがあればそれを使う) ===== */
+const paintSnd = () => { $('sndSet').textContent = Proto.mute ? '音:OFF' : '音:ON'; };
 $('sndSet').onclick = () => { Proto.setMute(!Proto.mute); paintSnd(); if (!Proto.mute) Proto.snd('tap'); };
-renderSnd();
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return;
   if (!$('shM').hidden) return closeShare(); if (!$('confM').hidden) return $('confM').hidden = true; if (!$('vw').hidden) return closeView();
   if (!$('bulkM').hidden){ if (!bkBusy) closeBulk(); return; } if (!$('formM').hidden) return closeForm(); });
@@ -2037,7 +2011,7 @@ async function makeThumbs(){
   } finally { thRun = false; }
 }
 
-/* ===== 会場・出演者の入力候補 =====
+/* ===== 会場の入力候補 =====
    ・自分のカードに入っている会場・出演者を、多い順に候補にする
    ・会場は、よく使われるお笑いライブ会場の一覧(下)も候補にする。表記ゆれ(別名)は正式な名前にまとめて出す
    ・会場名の一覧は、あなたのカードとWeb上の会場まとめから作成(住所や現存は未確認のものもある) */
@@ -2063,7 +2037,7 @@ function sugPool(kind){
   return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({k, n, keys: kind === 'venue' ? (VENUES.find(v => v[0] === k) || [k]).map(kn) : [kn(k)]}));
 }
 let sugEl = null, sugIn = null;
-function sugKind(el){ return el.matches('#fVenue,[data-f=venue]') ? 'venue' : el.matches('#fCast,[data-f=cast]') ? 'cast' : ''; }
+function sugKind(el){ return el.matches('#fVenue,[data-f=venue]') ? 'venue' : ''; }
 function sugShow(el){
   const kind = sugKind(el); if (!kind) return;
   const raw = el.value, part = kind === 'cast' ? raw.split(/[、,，\/／]/).pop() : raw, q = kn(part);
@@ -2087,6 +2061,18 @@ function sugHide(){ sugEl?.remove(); sugIn = null; }
 document.addEventListener('focusin', e => { if (e.target.matches?.('input') && sugKind(e.target)) sugShow(e.target); });
 document.addEventListener('input', e => { if (e.target === sugIn || (e.target.matches?.('input') && sugKind(e.target))) sugShow(e.target); });
 document.addEventListener('focusout', e => { if (e.target === sugIn) setTimeout(() => { if (document.activeElement !== sugIn) sugHide(); }, 150); });
+
+/* 保存済みのカードの会場名の表記ゆれを、正式な名前にそろえる(別名に当てはまるものだけ) */
+let normBusy = false;
+async function normVenues(){
+  if (normBusy || galleryMode || !IDB.db) return;
+  const bad = items.filter(i => i.venue && canonVenue(i.venue) !== i.venue); if (!bad.length) return;
+  normBusy = true;
+  try { const recs = await IDB.all();
+    for (const r of recs){ const v = r.venue && canonVenue(r.venue); if (v && v !== r.venue) await IDB.put({...r, venue: v}); }
+    await load();
+  } finally { normBusy = false; }
+}
 
 (async()=>{
   const pq=new URLSearchParams(location.search).get('p');
