@@ -819,13 +819,12 @@ const IDB={db:null,
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 async function load(changed=true){
   const recs=await IDB.all();
+  /* 画像のURLは毎回いま読んだデータから作り直す。iPhoneのSafariは、IndexedDBの記録を保存し直すと、前に読んだ画像のURLが壊れることがあるため */
+  fullCache.clear();thCache.clear();urlCache.clear(); /* 古いURLは、まだ表示中の画面が使っていることがあるので消さない */
   items=recs.map(r=>{const {blob,th,...rest}=r;
-    if(blob&&!fullCache.has(r.id))fullCache.set(r.id,URL.createObjectURL(blob));
-    if(th&&!thCache.has(r.id))thCache.set(r.id,URL.createObjectURL(th));
-    const u=thCache.get(r.id)||fullCache.get(r.id);if(u)urlCache.set(r.id,u);else urlCache.delete(r.id);return rest});
-  const alive=new Set(items.map(x=>x.id));
-  for(const c of [fullCache,thCache])for(const [id,u] of c)if(!alive.has(id)){URL.revokeObjectURL(u);c.delete(id)}
-  for(const id of [...urlCache.keys()])if(!alive.has(id))urlCache.delete(id);
+    if(blob)fullCache.set(r.id,URL.createObjectURL(blob));
+    if(th)thCache.set(r.id,URL.createObjectURL(th));
+    const u=thCache.get(r.id)||fullCache.get(r.id);if(u)urlCache.set(r.id,u);return rest});
   loaded=true;renumber();refresh();bkCheck();if(changed)autoSave();
   if(typeof normVenues==='function')setTimeout(normVenues,300);
   if(typeof makeThumbs==='function')setTimeout(makeThumbs,600);
@@ -1122,6 +1121,7 @@ function view(list, i){
   /* 毎回新しい要素にする(回す操作の登録が重ならないように) */
   $('stage').innerHTML = `<div class="turn">${twinkle(slabHTML(c, w, vMode), c).replace('<div class="face">', `<div class="face">${c.fav ? TWS : ''}`)}</div>`;
   const turn = $('stage').firstElementChild, s = turn.firstElementChild;
+  turn.querySelectorAll('img').forEach(im => im.addEventListener('error', () => { if (c0.src && im.getAttribute('src') !== c0.src) im.src = c0.src; else im.replaceWith(Object.assign(document.createElement('span'), {className: 'noimg', innerHTML: `<b>${esc(c0.title)}</b>画像を読み込めませんでした`})); }));
   if ($('vw').hidden){ Proto.snd('open'); Proto.haptic(8); }
   $('vw').hidden = false;
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === vMode));
@@ -2008,6 +2008,7 @@ async function makeThumbs(){
       if (!thCache.has(id)){ const u = URL.createObjectURL(th); thCache.set(id, u); urlCache.set(id, u); }
       clearTimeout(thT); thT = setTimeout(() => { CARDS = items.map(C); arcSig = ''; if (screen !== 'home') render(); }, 1500);
     }
+    if (todo.length){ clearTimeout(thT); await load(false); } /* 保存し直した記録の画像URLを作り直す */
   } finally { thRun = false; }
 }
 
