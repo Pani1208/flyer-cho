@@ -392,6 +392,7 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .note{color:var(--sub);font-size:13px;margin:10px 16px 0}.note:empty{display:none}
 #bkDot{display:none!important}
 #toast.toast{white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.5;border-radius:16px}
+html.gal-early #sc-home{display:none!important}html.gal-early #sc-album{display:block!important}html.gal-early .tabbar,html.gal-early .tools{display:none!important}
 #aiRead{margin:0 0 12px}
 .shmode{display:flex;margin:0 0 12px;padding:3px;border-radius:99px;background:#ece6da}.shmode[hidden]{display:none}
 .shmode button{flex:1;height:36px;border:0;border-radius:99px;background:none;font-weight:700;font-size:14px;color:#2a2722}
@@ -435,6 +436,7 @@ body.gallery{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
+<script>if(/[?&](p|g)=/.test(location.search))document.documentElement.classList.add("gal-early")</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="mk" viewBox="0 0 32 32"><rect x="5" y="3" width="22" height="26" rx="3.5" fill="#f4f1ea"/><path d="M5 21h22" stroke="#1b1a19" stroke-width="1.4" stroke-dasharray="1.6 1.6"/><circle cx="16" cy="11.5" r="4.6" fill="none" stroke="#d2343f" stroke-width="2"/></symbol>
 </defs></svg>
@@ -829,8 +831,9 @@ const byDate=(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created||0)-(a.cr
 /* ===== 表示:厚紙カード・透明ケース ===== */
 /* カードの情報を表示用にまとめる(番号・色・縦横・画像URL) */
 let CARDS = [];
+const bigCache = new Map(); /* 公開ギャラリー:拡大表示用の大きい画像 */
 const C = i => ({...i, title: i.title || '無題のライブ', date: i.date || '', venue: i.venue || '', cast: i.cast || [], memo: i.memo || '', url: i.url || '',
-  hue: hueOf(i.title), land: landOf(i), no: numOf.get(i.id) || 0, src: imgSrc(i), ratio: i.w && i.h ? i.w / i.h : 63 / 88, created: i.created || 0});
+  hue: hueOf(i.title), land: landOf(i), no: numOf.get(i.id) || 0, src: imgSrc(i), big: bigCache.get(i.id) || '', ratio: i.w && i.h ? i.w / i.h : 63 / 88, created: i.created || 0});
 const mod = (k, n) => ((k % n) + n) % n;
 
 /* もぎった跡(アルバム用、%指定) */
@@ -839,7 +842,7 @@ for (let i = 40; i >= 0; i--) pts.push(`${(i * 2.5).toFixed(1)}% ${i % 2 ? '100%
 const CLIP = `polygon(${pts.join(',')})`;
 const LAYERS = 7, STEP = 1.1, wrOf = c => c.land ? 88 / 52 : 52 / 62;
 const stamp = c => `<span class="stamp">入場<b>${c.date ? esc(c.date.slice(5).replace('-', '.')) : '★'}</b></span>`;
-const faceHTML = c => `<div class="win">${c.src ? `<img src="${esc(c.src)}" alt="" draggable="false">` : `<span class="noimg"><b>${esc(c.title)}</b>NO FLYER</span>`}</div>
+const faceHTML = c => `<div class="win">${c.src ? `<img src="${esc(c.src)}" alt="" draggable="false" decoding="async">` : `<span class="noimg"><b>${esc(c.title)}</b>NO FLYER</span>`}</div>
   <div class="foot"><span class="pno">${pad(c.no)}</span><span class="ptx"><b>${esc(c.title)}</b><i>${esc(fmtDate(c.date))}${c.venue ? ' ・ ' + esc(c.venue) : ''}</i></span>${c.fav ? '<span class="seal">★</span>' : ''}</div>`;
 const backHTML = c => `<h3>${esc(c.title)}</h3>${esc(fmtDate(c.date))}${c.venue ? '<br>' + esc(c.venue) : ''}${c.cast.length ? '<br>出演:' + c.cast.map(esc).join('、') : ''}${c.memo ? `<p class="bmemo">${esc(c.memo)}</p>` : ''}`;
 function cardHTML(c, w, {clip = CLIP, stamped = true} = {}){
@@ -852,7 +855,7 @@ function slabHTML(c, w, mode, L = 9){
   const st = 10.8 / L; let ly = ''; for (let k = 1; k <= L; k++) ly += `<div class="ly${k === 1 || k === L ? '' : ' e'}" style="transform:translateZ(${(-k * st).toFixed(1)}px)"></div>`;
   const inner = mode === 'card'
     ? `<div class="well card${c.fav ? ' st' : ''}"><div class="inner pf grain" style="--w:${w * .78}px;--clip:${CLIP}">${faceHTML(c)}</div></div>`
-    : `<div class="well"><img src="${esc(c.src)}" alt="" draggable="false"></div>`;
+    : `<div class="well"><img src="${esc(c.src)}" alt="" draggable="false" decoding="async"></div>`;
   return `<div class="slab${c.fav ? ' star' : ''}" style="--w:${w}px;--r:${c.ratio};--h:${c.hue};--wr:${wrOf(c)}">${ly}
     <div class="face"><div class="label"><span class="no"><small>No.</small>${pad(c.no)}</span><span class="lt"><b>${esc(c.title)}</b><i>${esc(fmtDate(c.date))}${c.venue ? ' ・ ' + esc(c.venue) : ''}</i></span></div>
       ${inner}<div class="sheen"></div></div>
@@ -1093,7 +1096,7 @@ function refresh(){ CARDS = items.map(C); render(); }
 let vList = [], vI = 0, vMode = 'card';
 try { vMode = localStorage.getItem('fb-vmode') || 'card'; } catch {}
 function view(list, i){
-  if (!list[i]) return; Proto.unlock(); vList = list; vI = i; viewIdx = i; const c = list[i];
+  if (!list[i]) return; Proto.unlock(); vList = list; vI = i; viewIdx = i; const c0 = list[i], c = c0.big ? {...c0, src: c0.big} : c0;
   const w = Math.round(Math.min(c.land ? 440 : 280, innerWidth * (c.land ? .9 : .7), (innerHeight - 340) * (c.land ? 1.15 : .58)));
   /* 毎回新しい要素にする(回す操作の登録が重ならないように) */
   $('stage').innerHTML = `<div class="turn">${twinkle(slabHTML(c, w, vMode), c).replace('<div class="face">', `<div class="face">${c.fav ? TWS : ''}`)}</div>`;
@@ -1785,12 +1788,12 @@ const PUB = {
   },
   async put(path, body, type){ await PUB.api(`/storage/v1/object/${SB.bucket}/${path}`, {method: 'POST', headers: {'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=60'}, body}); },
   /* 一覧用に縮小(長い辺900px) */
-  async thumb(blob){
+  async thumb(blob, max = 900, q = .8){
     const url = URL.createObjectURL(blob);
     try { const im = await new Promise((ok, ng) => { const e = new Image(); e.onload = () => ok(e); e.onerror = ng; e.src = url; });
-      const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
       c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      return await new Promise(ok => c.toBlob(ok, 'image/jpeg', .8)); } finally { URL.revokeObjectURL(url); }
+      return await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); } finally { URL.revokeObjectURL(url); }
   },
   /* 公開・更新:変わったカードの画像だけ上げ、消したカードの画像は削除して、最後に gallery.json を置く */
   async publish(name, onStep){
@@ -1801,13 +1804,15 @@ const PUB = {
     for (const r of list){ k++;
       if (!r.blob) continue;
       const sig = `${r.blob.size}-${r.w}x${r.h}`;
-      if (had[r.id]?.sig !== sig){ onStep && onStep(`画像を送っています ${k} / ${list.length}`); await PUB.put(`${uid}/${r.id}.jpg`, await PUB.thumb(r.blob), 'image/jpeg'); imgs[r.id] = {sig, v: Date.now()}; }
+      /* 棚用の小さい画像(長い辺420px)と、拡大表示用(900px)の2つを置く。小さい方が無い古い公開分も作り直す */
+      if (had[r.id]?.sig !== sig || !had[r.id]?.s){ onStep && onStep(`画像を送っています ${k} / ${list.length}`);
+        await PUB.put(`${uid}/${r.id}.jpg`, await PUB.thumb(r.blob), 'image/jpeg'); await PUB.put(`${uid}/${r.id}_s.jpg`, await PUB.thumb(r.blob, 420, .72), 'image/jpeg'); imgs[r.id] = {sig, v: Date.now(), s: 1}; }
       else imgs[r.id] = had[r.id];
     }
-    const gone = Object.keys(had).filter(id => !imgs[id]).map(id => `${uid}/${id}.jpg`);
+    const gone = Object.keys(had).filter(id => !imgs[id]).flatMap(id => [`${uid}/${id}.jpg`, `${uid}/${id}_s.jpg`]);
     if (gone.length){ onStep && onStep('消したカードの画像を削除しています'); await PUB.api(`/storage/v1/object/${SB.bucket}`, {method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prefixes: gone})}); }
     const g = {app: 'flyer-cho-gallery', v: 1, n: String(name || '').slice(0, 20), at: Date.now(),
-      c: list.map(r => ({id: r.id, t: r.title || '', d: r.date || '', p: r.venue || '', c: r.cast || [], f: r.fav ? 1 : 0, w: r.w || 0, h: r.h || 0, x: imgs[r.id]?.v || 0, n: numOf.get(r.id) || 0}))};
+      c: list.map(r => ({id: r.id, t: r.title || '', d: r.date || '', p: r.venue || '', c: r.cast || [], f: r.fav ? 1 : 0, w: r.w || 0, h: r.h || 0, x: imgs[r.id]?.v || 0, s: imgs[r.id]?.s ? 1 : 0, n: numOf.get(r.id) || 0}))};
     onStep && onStep('一覧を送っています');
     await PUB.put(`${uid}/gallery.json`, new Blob([JSON.stringify(g)], {type: 'application/json'}), 'application/json');
     PUB.setState({uid, at: g.at, imgs});
@@ -1827,7 +1832,8 @@ const PUB = {
     const r = await fetch(PUB.pub(uid, 'gallery.json') + '?t=' + Date.now()); if (!r.ok) throw 0;
     const g = await r.json(); if (g?.app !== 'flyer-cho-gallery' || !Array.isArray(g.c)) throw 0;
     const cards = g.c.slice(0, 2000).map((c, k) => { const id = /^[\w-]{1,60}$/.test(c.id || '') ? c.id : 'p' + k;
-      if (c.x) urlCache.set(id, PUB.pub(uid, encodeURIComponent(id) + '.jpg') + '?v=' + (+c.x || 0));
+      if (c.x){ const v = '?v=' + (+c.x || 0), big = PUB.pub(uid, encodeURIComponent(id) + '.jpg') + v;
+        urlCache.set(id, c.s ? PUB.pub(uid, encodeURIComponent(id) + '_s.jpg') + v : big); bigCache.set(id, big); }
       return {id, title: String(c.t || '').slice(0, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(c.d || '') ? c.d : '', venue: String(c.p || '').slice(0, 80),
         cast: Array.isArray(c.c) ? c.c.map(String).slice(0, 60) : [], fav: !!c.f, img: c.x ? '1' : '', w: +c.w || 0, h: +c.h || 0, created: +c.n || k}; });
     return {name: String(g.n || '').slice(0, 20), cards};
@@ -1994,6 +2000,7 @@ $('aiRead').onclick = async () => {
 (async()=>{
   const pq=new URLSearchParams(location.search).get('p');
   if(pq){
+    note.textContent='コレクションを読み込んでいます…';
     try{
       const g=await PUB.load(pq);galleryMode=true;canEdit=false;document.body.classList.add('gallery');
       items=g.cards;loaded=true;renumber();
