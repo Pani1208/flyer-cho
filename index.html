@@ -18,7 +18,7 @@
    LAYOUT スマホ専用。上から 扇 → 記録ラベル → スタンプカード → 記念スタンプ → 入口。下にタブバー */
 :root{color-scheme:dark;--bar:#22352f;--barInk:#f2efe6;--cloth:#2f4a43;--paper:#fbf8f1;--ink:#f2efe6}
 body{background:var(--cloth);color:var(--ink)}
-.grain{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .3 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+.grain{background-image:var(--grain)}
 /* album (案B) */
 .album{margin:10px max(4vw,12px) 0;padding:18px 14px 26px;border-radius:6px;background-color:#e9e3d6;color:#2a2722;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 24px 40px -18px rgba(0,0,0,.6)}
 .album h2{margin:0 4px 12px;font:400 30px/1 Anton,sans-serif;letter-spacing:.04em;color:#3b3730;display:flex;align-items:baseline;gap:10px}
@@ -393,6 +393,9 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 #bkDot{display:none!important}
 #toast.toast{white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.5;border-radius:16px}
 html.gal-early #sc-home{display:none!important}html.gal-early #sc-album{display:block!important}html.gal-early .tabbar,html.gal-early .tools{display:none!important}
+/* ===== 軽量化 ===== */
+.item::after{filter:none!important;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent)!important}
+.sec{content-visibility:auto;contain-intrinsic-size:auto 260px}
 #aiRead{margin:0 0 12px}
 .shmode{display:flex;margin:0 0 12px;padding:3px;border-radius:99px;background:#ece6da}.shmode[hidden]{display:none}
 .shmode button{flex:1;height:36px;border:0;border-radius:99px;background:none;font-weight:700;font-size:14px;color:#2a2722}
@@ -797,7 +800,7 @@ const note=$('note');
 const today=()=>new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
 const fmtDate=d=>{if(!d)return '日付不明';const [y,m,dd]=d.split('-');return `${y}.${+m}.${+dd}`};
 const castOf=s=>String(s||'').split(/[、,，\/／\n]+/).map(x=>x.trim()).filter(Boolean);
-const urlCache=new Map();
+const urlCache=new Map(),fullCache=new Map(),thCache=new Map(); /* 表示用(小さい画像があればそれ)/元の画像/小さい画像 */
 const imgSrc=it=>it&&it.id&&urlCache.get(it.id)||'';
 /* IndexedDB */
 const IDB={db:null,
@@ -811,9 +814,15 @@ const IDB={db:null,
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 async function load(changed=true){
   const recs=await IDB.all();
-  items=recs.map(r=>{const {blob,...rest}=r;if(blob&&!urlCache.has(r.id))urlCache.set(r.id,URL.createObjectURL(blob));return rest});
-  for(const [id,u] of urlCache)if(!items.some(x=>x.id===id)){URL.revokeObjectURL(u);urlCache.delete(id)}
+  items=recs.map(r=>{const {blob,th,...rest}=r;
+    if(blob&&!fullCache.has(r.id))fullCache.set(r.id,URL.createObjectURL(blob));
+    if(th&&!thCache.has(r.id))thCache.set(r.id,URL.createObjectURL(th));
+    const u=thCache.get(r.id)||fullCache.get(r.id);if(u)urlCache.set(r.id,u);else urlCache.delete(r.id);return rest});
+  const alive=new Set(items.map(x=>x.id));
+  for(const c of [fullCache,thCache])for(const [id,u] of c)if(!alive.has(id)){URL.revokeObjectURL(u);c.delete(id)}
+  for(const id of [...urlCache.keys()])if(!alive.has(id))urlCache.delete(id);
   loaded=true;renumber();refresh();bkCheck();if(changed)autoSave();
+  if(typeof makeThumbs==='function')setTimeout(makeThumbs,600);
 }
 const okUrl=u=>/^https:\/\//i.test(u||'')?u:'';
 const HUES=[352,14,38,150,188,214,258,322];
@@ -833,8 +842,14 @@ const byDate=(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created||0)-(a.cr
 let CARDS = [];
 const bigCache = new Map(); /* 公開ギャラリー:拡大表示用の大きい画像 */
 const C = i => ({...i, title: i.title || '無題のライブ', date: i.date || '', venue: i.venue || '', cast: i.cast || [], memo: i.memo || '', url: i.url || '',
-  hue: hueOf(i.title), land: landOf(i), no: numOf.get(i.id) || 0, src: imgSrc(i), big: bigCache.get(i.id) || '', ratio: i.w && i.h ? i.w / i.h : 63 / 88, created: i.created || 0});
+  hue: hueOf(i.title), land: landOf(i), no: numOf.get(i.id) || 0, src: imgSrc(i), big: bigCache.get(i.id) || fullCache.get(i.id) || '', ratio: i.w && i.h ? i.w / i.h : 63 / 88, created: i.created || 0});
 const mod = (k, n) => ((k % n) + n) % n;
+
+const fullSrc = i => bigCache.get(i.id) || fullCache.get(i.id) || imgSrc(i); /* シェア画像・拡大表示は元の画像で */
+/* 紙の質感:SVGノイズを要素ごとに描くと重いので、最初に1回だけ小さな画像にして使い回す */
+(() => { try { const n = 128, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), d = g.createImageData(n, n);
+  for (let k = 0; k < d.data.length; k += 4){ const v = Math.random(); d.data[k] = 115; d.data[k + 1] = 102; d.data[k + 2] = 77; d.data[k + 3] = v < .5 ? v * 46 : (1 - v) * 46; }
+  g.putImageData(d, 0, 0); document.documentElement.style.setProperty('--grain', `url(${c.toDataURL('image/png')})`); } catch {} })();
 
 /* もぎった跡(アルバム用、%指定) */
 let pts = ['0% 0%', '100% 0%', '100% 98.4%'];
@@ -842,11 +857,11 @@ for (let i = 40; i >= 0; i--) pts.push(`${(i * 2.5).toFixed(1)}% ${i % 2 ? '100%
 const CLIP = `polygon(${pts.join(',')})`;
 const LAYERS = 7, STEP = 1.1, wrOf = c => c.land ? 88 / 52 : 52 / 62;
 const stamp = c => `<span class="stamp">入場<b>${c.date ? esc(c.date.slice(5).replace('-', '.')) : '★'}</b></span>`;
-const faceHTML = c => `<div class="win">${c.src ? `<img src="${esc(c.src)}" alt="" draggable="false" decoding="async">` : `<span class="noimg"><b>${esc(c.title)}</b>NO FLYER</span>`}</div>
+const faceHTML = c => `<div class="win">${c.src ? `<img src="${esc(c.src)}" alt="" draggable="false" decoding="async" loading="lazy">` : `<span class="noimg"><b>${esc(c.title)}</b>NO FLYER</span>`}</div>
   <div class="foot"><span class="pno">${pad(c.no)}</span><span class="ptx"><b>${esc(c.title)}</b><i>${esc(fmtDate(c.date))}${c.venue ? ' ・ ' + esc(c.venue) : ''}</i></span>${c.fav ? '<span class="seal">★</span>' : ''}</div>`;
 const backHTML = c => `<h3>${esc(c.title)}</h3>${esc(fmtDate(c.date))}${c.venue ? '<br>' + esc(c.venue) : ''}${c.cast.length ? '<br>出演:' + c.cast.map(esc).join('、') : ''}${c.memo ? `<p class="bmemo">${esc(c.memo)}</p>` : ''}`;
-function cardHTML(c, w, {clip = CLIP, stamped = true} = {}){
-  let ed = ''; for (let k = 1; k <= LAYERS; k++) ed += `<div class="edge" style="transform:translateZ(${(-k * STEP).toFixed(1)}px)"></div>`;
+function cardHTML(c, w, {clip = CLIP, stamped = true, layers = LAYERS} = {}){
+  let ed = ''; for (let k = 1; k <= layers; k++) ed += `<div class="edge" style="transform:translateZ(${(-k * STEP).toFixed(1)}px)"></div>`;
   return `<div class="pc${c.fav ? ' star' : ''}" style="--w:${w}px;--h:${c.hue};--r:${c.ratio};--wr:${wrOf(c)};--d:${(LAYERS * STEP + .2).toFixed(1)}px;--clip:${clip}">${ed}
     <div class="pf grain">${faceHTML(c)}</div><div class="pb grain">${backHTML(c)}${stamp(c).replace('class="stamp"', `class="stamp${stamped ? ' on' : ''}"`)}</div></div>`;
 }
@@ -855,7 +870,7 @@ function slabHTML(c, w, mode, L = 9){
   const st = 10.8 / L; let ly = ''; for (let k = 1; k <= L; k++) ly += `<div class="ly${k === 1 || k === L ? '' : ' e'}" style="transform:translateZ(${(-k * st).toFixed(1)}px)"></div>`;
   const inner = mode === 'card'
     ? `<div class="well card${c.fav ? ' st' : ''}"><div class="inner pf grain" style="--w:${w * .78}px;--clip:${CLIP}">${faceHTML(c)}</div></div>`
-    : `<div class="well"><img src="${esc(c.src)}" alt="" draggable="false" decoding="async"></div>`;
+    : `<div class="well"><img src="${esc(c.src)}" alt="" draggable="false" decoding="async" loading="lazy"></div>`;
   return `<div class="slab${c.fav ? ' star' : ''}" style="--w:${w}px;--r:${c.ratio};--h:${c.hue};--wr:${wrOf(c)}">${ly}
     <div class="face"><div class="label"><span class="no"><small>No.</small>${pad(c.no)}</span><span class="lt"><b>${esc(c.title)}</b><i>${esc(fmtDate(c.date))}${c.venue ? ' ・ ' + esc(c.venue) : ''}</i></span></div>
       ${inner}<div class="sheen"></div></div>
@@ -950,7 +965,7 @@ function arcEl(k){ /* k は「何周目か」を含む仮の番号。同じカ�
   const c = arcList[mod(k, arcList.length)];
   el = document.createElement('div'); el.className = 'ac' + (c.land ? ' wide' : ''); el.dataset.k = k;
   const w = arc.clientWidth ? Math.min(arc.clientWidth * .4, 168) * (c.land ? 1.42 : 1) : 150;
-  el.innerHTML = cardOf(c, Math.round(w)); arc.append(el); arcEls.set(k, el); return el;
+  el.innerHTML = cardOf(c, Math.round(w), {layers: 0}); /* 扇は平面で回すだけなので、側面の層は描かない(軽く) */ arc.append(el); arcEls.set(k, el); return el;
 }
 function arcDraw(force){
   const n = arcList.length; if (!n) return;
@@ -1470,7 +1485,7 @@ $('form').addEventListener('submit',async e=>{
     if(newImg){blob=newImg.blob;body.img='1';body.w=newImg.w;body.h=newImg.h}
     else if(old){const rec=(await IDB.all()).find(r=>r.id===id);blob=rec?.blob||null}
     await IDB.put({...body,blob});
-    if(newImg&&urlCache.has(id)){URL.revokeObjectURL(urlCache.get(id));urlCache.delete(id)}
+    if(newImg){for(const c of [fullCache,thCache]){if(c.has(id)){URL.revokeObjectURL(c.get(id));c.delete(id)}}urlCache.delete(id)}
     const n0=items.length;await load();
     $('formM').hidden=true;
     if(!old)reveal(body);
@@ -1537,7 +1552,7 @@ async function collImage(){
   st.forEach(([k,v],j)=>{const sy=170+j*76;g.fillStyle='#6b7084';g.font='400 22px "Zen Kaku Gothic New",sans-serif';g.fillText(k,640,sy);
     g.fillStyle='#15171f';g.font=j<2?'400 44px Anton,sans-serif':'900 30px "Zen Kaku Gothic New",sans-serif';g.fillText(fit(g,v,370),640,sy+(j<2?46:40))});
   g.fillStyle='#15171f';g.fillRect(70,410,W-140,3);
-  const latest=[...items].sort(byDate).slice(0,8),ims=await Promise.all(latest.map(i=>loadImg(imgSrc(i))));
+  const latest=[...items].sort(byDate).slice(0,8),ims=await Promise.all(latest.map(i=>loadImg(fullSrc(i))));
   const cw=212,gap=(W-140-cw*4)/3,ch=Math.round(cw*88/63);
   for(let k=0;k<latest.length;k++){const i=latest[k],col=k%4,row=k/4|0,x=70+col*(cw+gap),yy=455+row*(ch+34);
     if(landOf(i)){const w2=cw,h2=Math.round(w2*63/88);await drawCard(g,i,x,yy+(ch-h2)/2,w2,ims[k])}else await drawCard(g,i,x,yy,cw,ims[k])}
@@ -1550,7 +1565,7 @@ async function cardImage(i){
   const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
   const hue=hueOf(i.title),gr=g.createLinearGradient(0,0,W,H);gr.addColorStop(0,hsl(hue,60,94));gr.addColorStop(1,hsl(hue,45,84));g.fillStyle=gr;g.fillRect(0,0,W,H);
   g.fillStyle='rgba(21,23,31,.07)';for(let y=11;y<H;y+=22)for(let x=11;x<W;x+=22){g.beginPath();g.arc(x,y,1.2,0,7);g.fill()}
-  const im=await loadImg(imgSrc(i)),land=landOf(i),w=land?900:660,h=land?Math.round(w*63/88):Math.round(w*88/63);
+  const im=await loadImg(fullSrc(i)),land=landOf(i),w=land?900:660,h=land?Math.round(w*63/88):Math.round(w*88/63);
   await drawCard(g,i,(W-w)/2,land?260:90,w,im);
   footer(g,W,H);
   const n=numOf.get(i.id);
@@ -1699,7 +1714,7 @@ function bkCheck(){
   st.className='bstat'+(dirty?' warn':'');
   st.textContent=inf?`最後に書き出した日時:${new Date(inf.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}(${inf.n}枚)${dirty?' ・ そのあと変更があります':' ・ 最新です'}`:'まだ一度も書き出していません';
 }
-async function backupJSON(){const recs=await IDB.all();return JSON.stringify({app:'flyer-cho',v:1,exported:new Date().toISOString(),cards:await Promise.all(recs.map(async r=>{const {blob,...rest}=r;return {...rest,image:blob?await b64(blob):''}}))})}
+async function backupJSON(){const recs=await IDB.all();return JSON.stringify({app:'flyer-cho',v:1,exported:new Date().toISOString(),cards:await Promise.all(recs.map(async r=>{const {blob,th,...rest}=r;return {...rest,image:blob?await b64(blob):''}}))})}
 let autoH=null,autoT=0;
 async function autoInit(){
   if(!('showSaveFilePicker' in window))return;$('autoBox').hidden=false;
@@ -1996,6 +2011,24 @@ $('aiRead').onclick = async () => {
   catch (e) { setStatus({rate_limited: '今日の無料の回数の上限かもしれません。', busy: 'AIが混み合っています。少し時間をおいて試してください。', bad_key: '鍵が使えませんでした。'}[e?.code] || ('読み取れませんでした。' + (GEM.lastMsg || ''))); }
   $('aiRead').disabled = false;
 };
+
+/* 一覧用の小さい画像(長い辺480px)を、空いている時間に1枚ずつ作って保存する。元の画像はそのまま */
+let thRun = false, thT = 0;
+async function makeThumbs(){
+  if (thRun || galleryMode || !IDB.db) return; thRun = true;
+  try {
+    const todo = (await IDB.all()).filter(r => r.blob && !r.th).map(r => r.id);
+    for (const id of todo){
+      await new Promise(ok => (window.requestIdleCallback || setTimeout)(ok, {timeout: 400}));
+      const r = (await IDB.all()).find(x => x.id === id); if (!r?.blob || r.th) continue;
+      let th = null; try { th = await PUB.thumb(r.blob, 480, .78); } catch {}
+      if (!th) continue;
+      await IDB.put({...r, th});
+      if (!thCache.has(id)){ const u = URL.createObjectURL(th); thCache.set(id, u); urlCache.set(id, u); }
+      clearTimeout(thT); thT = setTimeout(() => { CARDS = items.map(C); arcSig = ''; if (screen !== 'home') render(); }, 1500);
+    }
+  } finally { thRun = false; }
+}
 
 (async()=>{
   const pq=new URLSearchParams(location.search).get('p');
