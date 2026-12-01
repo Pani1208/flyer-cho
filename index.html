@@ -6,6 +6,15 @@
 <title>フライヤー帳</title>
 <meta name="description" content="行ったライブのフライヤーを、カードにして集めるコレクション帳">
 <meta name="theme-color" content="#1b1a19">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="フライヤー帳">
+<meta property="og:title" content="フライヤー帳">
+<meta property="og:description" content="行ったライブのフライヤーを、カードにして集めるコレクション帳">
+<meta property="og:url" content="https://pani1208.github.io/flyer-cho/">
+<meta property="og:image" content="https://pani1208.github.io/flyer-cho/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://pani1208.github.io/flyer-cho/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://mdktvleuahjhvakdodyp.supabase.co" crossorigin>
@@ -1761,7 +1770,9 @@ const PUB = {
   save(s){ try { s ? localStorage.setItem('fb-sb', JSON.stringify(s)) : localStorage.removeItem('fb-sb'); } catch {} },
   state(){ try { return JSON.parse(localStorage.getItem('fb-pub') || '{}'); } catch { return {}; } },
   setState(s){ try { localStorage.setItem('fb-pub', JSON.stringify(s)); } catch {} },
-  link(uid){ return SITE.split('?')[0].split('#')[0] + '?p=' + uid; },
+  /* 持ち主のギャラリーは、リンクのプレビュー画像が出る専用ページ(p/)で共有する */
+  OWNER: '85ccfdc3-bdd8-4e62-9b88-297fa5aa01f4',
+  link(uid){ const base = SITE.split('?')[0].split('#')[0]; return uid === PUB.OWNER ? base + 'p/' : base + '?p=' + uid; },
   url(){ const s = PUB.state(); return s.uid && s.at ? PUB.link(s.uid) : ''; },
   pub(uid, f){ return `${SB.url}/storage/v1/object/public/${SB.bucket}/${uid}/${f}`; },
   async api(path, opt = {}, auth = true){
@@ -1822,10 +1833,31 @@ const PUB = {
     if (gone.length){ onStep && onStep('消したカードの画像を削除しています'); await PUB.api(`/storage/v1/object/${SB.bucket}`, {method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prefixes: gone})}); }
     const g = {app: 'flyer-cho-gallery', v: 1, n: String(name || '').slice(0, 20), at: Date.now(),
       c: list.map(r => ({id: r.id, t: r.title || '', d: r.date || '', p: r.venue || '', c: r.cast || [], f: r.fav ? 1 : 0, w: r.w || 0, h: r.h || 0, x: imgs[r.id]?.v || 0, s: imgs[r.id]?.s ? 1 : 0, n: numOf.get(r.id) || 0}))};
+    onStep && onStep('プレビュー画像を作っています');
+    try { await PUB.put(`${uid}/og.jpg`, await PUB.ogImage(name, list), 'image/jpeg'); } catch {}
     onStep && onStep('一覧を送っています');
     await PUB.put(`${uid}/gallery.json`, new Blob([JSON.stringify(g)], {type: 'application/json'}), 'application/json');
     PUB.setState({uid, at: g.at, imgs});
     return PUB.link(uid);
+  },
+  /* リンクのプレビュー画像:壁と棚に、最新のフライヤーを並べる */
+  async ogImage(name, recs){
+    await document.fonts.ready;
+    const W = 1200, H = 630, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const bg = g.createRadialGradient(W * .7, 0, 10, W * .7, 0, 700); bg.addColorStop(0, '#3a3530'); bg.addColorStop(1, '#1b1a19'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const shelf = g.createLinearGradient(0, H - 26, 0, H); shelf.addColorStop(0, '#e2c79f'); shelf.addColorStop(1, '#a8865a'); g.fillStyle = shelf; g.fillRect(0, H - 26, W, 26);
+    const who = name ? `${name}さんの` : '';
+    g.fillStyle = '#ece8df'; g.textBaseline = 'alphabetic'; g.font = '700 30px "Zen Kaku Gothic New",sans-serif'; g.fillText(who + 'フライヤー帳', 64, 96);
+    g.font = '400 120px Anton,sans-serif'; g.fillText(String(recs.length), 60, 230); const nw = g.measureText(String(recs.length)).width;
+    g.font = '900 40px "Zen Kaku Gothic New",sans-serif'; g.fillText('枚のライブ', 76 + nw, 226);
+    const latest = [...recs].filter(r => r.blob).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0)).slice(0, 5);
+    const ims = await Promise.all(latest.map(r => new Promise(ok => { const u = URL.createObjectURL(r.th || r.blob), im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = u; })));
+    const ch = 300, gap = 22; let x = 64;
+    ims.forEach(im => { if (!im) return; const cw = Math.min(380, ch * im.width / im.height), pad = 10;
+      if (x + cw + pad * 2 > W - 20) return;
+      g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 30; g.shadowOffsetY = 14; g.fillStyle = '#f4f1ea'; g.fillRect(x, H - 26 - ch - pad * 2 - 14, cw + pad * 2, ch + pad * 2); g.restore();
+      g.drawImage(im, x + pad, H - 26 - ch - pad - 14, cw, ch); x += cw + pad * 2 + gap; });
+    return await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .85));
   },
   /* 公開をやめる:自分のフォルダの中身をすべて削除 */
   async unpublish(){
