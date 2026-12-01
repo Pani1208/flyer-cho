@@ -397,6 +397,11 @@ html.gal-early #sc-home{display:none!important}html.gal-early #sc-album{display:
 .item::after{filter:none!important;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent)!important}
 .slab.flipped>.face,.slab:not(.flipped)>.back{visibility:hidden}
 .pc.flipped>.pf,.pc:not(.flipped)>.pb{visibility:hidden}
+/* 入力候補 */
+.sug{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:6px 0 4px;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
+.sug::-webkit-scrollbar{display:none}
+.sug button{flex:none;height:34px;padding:0 12px;border-radius:99px;border:1px solid #d8cfbe;background:#fff;color:#2a2722;font:inherit;font-size:14px;font-weight:700;white-space:nowrap}
+.sug button small{margin-left:5px;font:400 12px Anton;color:#a39a89}
 #aiRead{margin:0 0 12px}
 .shmode{display:flex;margin:0 0 12px;padding:3px;border-radius:99px;background:#ece6da}.shmode[hidden]{display:none}
 .shmode button{flex:1;height:36px;border:0;border-radius:99px;background:none;font-weight:700;font-size:14px;color:#2a2722}
@@ -1443,7 +1448,7 @@ const PROMPT=()=>`これはお笑い・音楽などのライブのフライヤ�
 - 年が書かれていない場合は、月日から見て今日以前で最も近い日付の年にする。複数日程なら最初の日付。
 - castはコンビ名・ユニット名・個人名をフライヤーの表記どおりに1組ずつ。MCやゲストも含める。主催者・スタッフ・会場名は入れない。`;
 const HIDE=['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed','images_unavailable'];
-const clean=r=>({title:String(r?.title||'').slice(0,120),date:/^\d{4}-\d{2}-\d{2}$/.test(r?.date||'')?r.date:'',venue:String(r?.venue||'').slice(0,80),cast:Array.isArray(r?.cast)?r.cast.map(x=>String(x).trim()).filter(Boolean).slice(0,60):[]});
+const clean=r=>({title:String(r?.title||'').slice(0,120),date:/^\d{4}-\d{2}-\d{2}$/.test(r?.date||'')?r.date:'',venue:canonVenue(String(r?.venue||'').slice(0,80)),cast:Array.isArray(r?.cast)?r.cast.map(x=>String(x).trim()).filter(Boolean).slice(0,60):[]});
 async function readFlyer(blob){
   if(!sample){setStatus('自動読み取りが使えないため、必要なら手で入力してください。');return}
   readCtl?.abort();readCtl=new AbortController();
@@ -1985,7 +1990,7 @@ $('tgGo').onclick = async () => {
     try {
       const t = await tigetFetch(u);
       let img = null; if (t.image){ try { img = await shrink(await (await fetch(t.image)).blob()); } catch {} }
-      const body = {id: uid(), title: String(t.name || '').slice(0, 120), date: /^\d{4}-\d{2}-\d{2}/.test(t.startDate || '') ? t.startDate.slice(0, 10) : '', venue: String(t.venue || '').slice(0, 80),
+      const body = {id: uid(), title: String(t.name || '').slice(0, 120), date: /^\d{4}-\d{2}-\d{2}/.test(t.startDate || '') ? t.startDate.slice(0, 10) : '', venue: canonVenue(String(t.venue || '').slice(0, 80)),
         cast: Array.isArray(t.performers) ? t.performers.map(String).filter(Boolean).slice(0, 60) : [], url: u, memo: String(t.description || '').slice(0, 3000), fav: false,
         img: img ? '1' : '', w: img?.w || 0, h: img?.h || 0, created: base + k};
       /* 画像があって AI が使えるなら、出演者など足りない所を画像から補う */
@@ -2031,6 +2036,57 @@ async function makeThumbs(){
     }
   } finally { thRun = false; }
 }
+
+/* ===== 会場・出演者の入力候補 =====
+   ・自分のカードに入っている会場・出演者を、多い順に候補にする
+   ・会場は、よく使われるお笑いライブ会場の一覧(下)も候補にする。表記ゆれ(別名)は正式な名前にまとめて出す
+   ・会場名の一覧は、あなたのカードとWeb上の会場まとめから作成(住所や現存は未確認のものもある) */
+const VENUES = [
+  ['中野Vスタジオ', 'Vスタジオ'], ['下北沢サンガイノリバティ', 'サンガイノリバティ'], ['早稲田クローバースタジオ', 'クローバースタジオ'],
+  ['中野シアターかざあな', 'シアターかざあな'], ['池袋ムーブメントスタジオ', 'ムーブメントスタジオ'], ['池袋西口GEKIBA', '池袋GEKIBA', 'GEKIBA', 'ゲキバ'],
+  ['池袋東口ゲキパ', '池袋ゲキパ', 'ゲキパ'], ['西新宿ナルゲキ', 'ナルゲキ'], ['下北沢シアターミネルヴァ', '下北沢ミネルヴァ', 'シアターミネルヴァ', 'ミネルヴァ'],
+  ['シアターブラッツ'], ['シアターマーキュリー'], ['新宿ハイジアV-1', 'ハイジアV-1'], ['ブルースクエア四谷'], ['中野の劇場サッチー', '劇場サッチー'],
+  ['代官山ティーンズ・クリエイティブ'], ['武蔵野芸能劇場 小劇場', '武蔵野芸能劇場'], ['板橋シアター咲', 'シアター咲'], ['阿佐ヶ谷アートスペースプロット', 'アートスペースプロット'],
+  ['神奈川大学 横浜キャンパス 16号館 セレストホール', '神奈川大学 16号館セレストホール', '16号館 セレストホール', 'セレストホール', '神奈川大学 セレストホール'],
+  ['神奈川大学 横浜キャンパス 7号館7-13', '神奈川大学 横浜キャンパス7-13'],
+  /* Web の会場まとめから */
+  ['新宿バティオス', 'バティオス'], ['新宿Fu-'], ['新宿バッシュ'], ['高円寺ジュンジョー'], ['座・高円寺2'], ['セシオン杉並'], ['阿佐ヶ谷ロフトA'],
+  ['中野Studio twl'], ['ルミネtheよしもと'], ['神保町よしもと漫才劇場'], ['ヨシモト∞ホール'], ['新宿角座'], ['浅草東洋館']
+];
+const kn = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・･\-ー_]/g, '');
+const VALIAS = new Map(); VENUES.forEach(v => v.forEach(a => VALIAS.set(kn(a), v[0])));
+const canonVenue = s => VALIAS.get(kn(s)) || s; /* 別名なら正式な名前に */
+function sugPool(kind){
+  const m = new Map(), add = (k, n) => { if (!k) return; const c = kind === 'venue' ? canonVenue(k) : k; m.set(c, (m.get(c) || 0) + n); };
+  items.forEach(i => kind === 'venue' ? add(i.venue, 10) : (i.cast || []).forEach(c => add(c, 10)));
+  if (kind === 'venue') VENUES.forEach(v => { if (!m.has(v[0])) m.set(v[0], 0); });
+  return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({k, n, keys: kind === 'venue' ? (VENUES.find(v => v[0] === k) || [k]).map(kn) : [kn(k)]}));
+}
+let sugEl = null, sugIn = null;
+function sugKind(el){ return el.matches('#fVenue,[data-f=venue]') ? 'venue' : el.matches('#fCast,[data-f=cast]') ? 'cast' : ''; }
+function sugShow(el){
+  const kind = sugKind(el); if (!kind) return;
+  const raw = el.value, part = kind === 'cast' ? raw.split(/[、,，\/／]/).pop() : raw, q = kn(part);
+  const used = kind === 'cast' ? new Set(raw.split(/[、,，\/／]/).slice(0, -1).map(x => x.trim())) : new Set();
+  let list = sugPool(kind).filter(x => !used.has(x.k));
+  if (q) list = list.filter(x => x.keys.some(k => k.includes(q))).sort((a, b) => (b.keys.some(k => k.startsWith(q)) - a.keys.some(k => k.startsWith(q))) || b.n - a.n);
+  else if (kind === 'cast') list = list.filter(x => x.n > 0);
+  list = list.filter(x => kind === 'venue' ? x.k !== raw : x.k !== part.trim()).slice(0, 8);
+  if (!sugEl){ sugEl = document.createElement('div'); sugEl.className = 'sug'; sugEl.setAttribute('role', 'listbox');
+    sugEl.addEventListener('pointerdown', e => e.preventDefault()); /* 入力欄のフォーカスを外さない */
+    sugEl.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !sugIn) return; const k = b.dataset.k, el2 = sugIn;
+      if (sugKind(el2) === 'cast'){ const ps = el2.value.split(/[、,，\/／]/).slice(0, -1).map(x => x.trim()).filter(Boolean); ps.push(k); el2.value = ps.join('、') + '、'; }
+      else el2.value = k;
+      el2.dispatchEvent(new Event('input', {bubbles: true})); Proto.snd('tap'); Proto.haptic(4); if (sugKind(el2) === 'venue') sugHide(); }); }
+  if (!list.length){ sugHide(); return; }
+  sugEl.innerHTML = list.map(x => `<button type="button" data-k="${esc(x.k)}">${esc(x.k)}${x.n ? `<small>${x.n / 10}</small>` : ''}</button>`).join('');
+  if (sugEl.previousElementSibling !== el) el.insertAdjacentElement('afterend', sugEl);
+  sugIn = el;
+}
+function sugHide(){ sugEl?.remove(); sugIn = null; }
+document.addEventListener('focusin', e => { if (e.target.matches?.('input') && sugKind(e.target)) sugShow(e.target); });
+document.addEventListener('input', e => { if (e.target === sugIn || (e.target.matches?.('input') && sugKind(e.target))) sugShow(e.target); });
+document.addEventListener('focusout', e => { if (e.target === sugIn) setTimeout(() => { if (document.activeElement !== sugIn) sugHide(); }, 150); });
 
 (async()=>{
   const pq=new URLSearchParams(location.search).get('p');
